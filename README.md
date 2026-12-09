@@ -6,6 +6,8 @@ for direction. The default demo house is 2011 O'Donnell Dr, Champaign, IL. A
 second one, the Waterville plan, can be picked in settings. See
 [DESIGN.md](DESIGN.md) for the haptic and audio vocabulary.
 
+Website: [haptix-inky.vercel.app](https://haptix-inky.vercel.app)
+
 ## Run it on an iPhone
 
 Haptics only work on a real device.
