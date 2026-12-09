@@ -172,19 +172,6 @@ a:hover { color: var(--ink); }
 .button-small { min-height: 2.5rem; padding: 0 1.1rem; font-size: var(--step--1); }
 
 .text-link { font-weight: 700; }
-.text-button {
-  border: 0;
-  background: none;
-  padding: 0.5rem 0;
-  font: inherit;
-  font-size: var(--step--1);
-  font-weight: 700;
-  color: var(--accent-deep);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-  cursor: pointer;
-}
-.text-button:hover { color: var(--ink); }
 
 /* Hero */
 .hero { padding-block: var(--space-4) var(--space-5); }
@@ -250,12 +237,8 @@ a:hover { color: var(--ink); }
   display: block;
   width: 100%;
   aspect-ratio: 61 / 53;
-  touch-action: manipulation;
-  cursor: grab;
   border-radius: 8px;
 }
-#plan:active { cursor: grabbing; }
-#plan:focus-visible { outline-offset: 4px; }
 .noscript { padding: var(--space-3); color: var(--ink-2); }
 
 .explorer figcaption {
@@ -294,7 +277,6 @@ a:hover { color: var(--ink); }
   color: #fff;
   transition-duration: 0s;
 }
-#reset { justify-self: end; align-self: center; }
 .demo-note {
   grid-column: 1 / -1;
   font-size: 0.875rem;
@@ -509,7 +491,6 @@ input[aria-invalid="true"] { border-color: var(--error); }
   .explorer { margin-inline: -1rem; padding: 0.75rem 0; border-radius: 0; }
   .explorer-bar, .explorer figcaption, .ears { padding-inline: 1rem; }
   #plan { border-radius: 0; }
-  #reset { justify-self: start; grid-column: 1 / -1; }
 }
 
 /* Arrival: the copy rises in, then the plan card, then the plan prints itself. */

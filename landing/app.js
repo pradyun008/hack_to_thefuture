@@ -227,12 +227,6 @@
     li.append(svg, btn);
   });
 
-  // Touch screens get touch instructions.
-  if (window.matchMedia("(pointer: coarse)").matches) {
-    const help = document.getElementById("plan-help");
-    if (help) help.textContent = "Drag the blue dot, or tap a room to walk there. Swipe anywhere else on the map to scroll.";
-  }
-
   /* ---------- Floor plan explorer ---------- */
   const PLAN = window.HAPTIX_PLAN;
   const canvas = document.getElementById("plan");
@@ -267,17 +261,17 @@
     return PLAN.grid[r][c];
   }
 
-  function blockedBy(x, y) {
-    if (x < RADIUS || y < RADIUS || x > W_FT - RADIUS || y > H_FT - RADIUS) return "wall";
-    const c0 = Math.floor((x - RADIUS) / PLAN.cell), c1 = Math.floor((x + RADIUS) / PLAN.cell);
-    const r0 = Math.floor((y - RADIUS) / PLAN.cell), r1 = Math.floor((y + RADIUS) / PLAN.cell);
+  function blockedBy(x, y, rad = RADIUS) {
+    if (x < rad || y < rad || x > W_FT - rad || y > H_FT - rad) return "wall";
+    const c0 = Math.floor((x - rad) / PLAN.cell), c1 = Math.floor((x + rad) / PLAN.cell);
+    const r0 = Math.floor((y - rad) / PLAN.cell), r1 = Math.floor((y + rad) / PLAN.cell);
     for (let r = r0; r <= r1; r++) {
       for (let c = c0; c <= c1; c++) {
         const ch = PLAN.grid[r] && PLAN.grid[r][c];
         if (!ch || ch === ".") continue;
         const nx = Math.max(c * PLAN.cell, Math.min(x, (c + 1) * PLAN.cell));
         const ny = Math.max(r * PLAN.cell, Math.min(y, (r + 1) * PLAN.cell));
-        if ((nx - x) ** 2 + (ny - y) ** 2 < RADIUS * RADIUS) return CELL_KIND[ch] || "wall";
+        if ((nx - x) ** 2 + (ny - y) ** 2 < rad * rad) return CELL_KIND[ch] || "wall";
       }
     }
     return null;
@@ -316,8 +310,6 @@
   const start = { x: PLAN.start.x, y: PLAN.start.y };
   const walker = { x: start.x, y: start.y };
   const heading = { x: 0, y: -1 };
-  let target = null;
-  const keys = new Set();
   let rings = [];
   let steps = [];
   let lastStep = { x: walker.x, y: walker.y };
@@ -331,7 +323,6 @@
   let dpr = 1;
   let rotated = false;
   let staticLayer = null;
-  let interacted = false;
   let printStart = reduceMotion ? -1e9 : null;
   const PRINT_MS = 1900;
   let demo = reduceMotion ? null : { i: 0, pauseUntil: 0, lastProgress: 0, best: Infinity };
@@ -342,7 +333,6 @@
   const narrow = window.matchMedia("(max-width: 640px)");
   const toScreen = (x, y) => (rotated ? [(H_FT - y) * scale, x * scale] : [x * scale, y * scale]);
   const toPlanXY = (X, Y) => (rotated ? [Y / scale, H_FT - X / scale] : [X / scale, Y / scale]);
-  const screenDirToPlan = (sx, sy) => (rotated ? [sy, -sx] : [sx, sy]);
 
   /* What the two ears hear: the front door chime placed in 3D, and speech in both. */
   const EAR_SAMPLES = 56;
@@ -643,17 +633,6 @@
     ctx.strokeStyle = "#fff";
     ctx.lineWidth = 2;
     ctx.stroke();
-
-    // After the demo, a slow pulse invites the visitor to take over.
-    if (!interacted && !demo && !reduceMotion) {
-      const q = (now % 1800) / 1800;
-      ctx.globalAlpha = 1 - q;
-      ctx.strokeStyle = ACCENT;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(wx, wy, wr * (1 + q * 1.8), 0, Math.PI * 2);
-      ctx.stroke();
-    }
     ctx.globalAlpha = 1;
   }
 
@@ -798,92 +777,175 @@
     setTimeout(() => { if (ask) ask.hidden = true; }, 4200);
   }
 
-  function takeOver() {
-    if (ask) ask.hidden = true;
-    interacted = true;
-    if (demo) endDemo(false);
-    if (printStart === null) printStart = performance.now() - PRINT_MS;
-  }
-
-  function endDemo(finished) {
+  function endDemo(now) {
     demo = null;
-    target = null;
-    readout.setAttribute("aria-live", "polite");
     if (demoNote) demoNote.hidden = true;
-    if (finished) say("Your turn. Drag the dot.");
+    startWander(now);
   }
 
-  function toPlan(e) {
-    const rect = canvas.getBoundingClientRect();
-    const [x, y] = toPlanXY(e.clientX - rect.left, e.clientY - rect.top);
-    return { x, y };
+  /* ---------- Wandering ----------
+     After the scripted walk, the dot keeps exploring on its own: it picks a
+     room at random, finds a way there around the walls, walks it, pauses,
+     and picks again. Visitors watch; nobody steers it. */
+  const COLS = PLAN.cols, ROWS = PLAN.rows, CELL = PLAN.cell;
+  const free = new Uint8Array(COLS * ROWS);
+  const roomOf = new Int16Array(COLS * ROWS).fill(-1);
+  const comfort = new Float32Array(COLS * ROWS);
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const x = (c + 0.5) * CELL, y = (r + 0.5) * CELL, k = r * COLS + c;
+      if (blockedBy(x, y)) continue;
+      free[k] = 1;
+      const here = roomAt(x, y);
+      if (here) roomOf[k] = here.i;
+      // Cells near a wall cost more, so routes keep to the middle of a room.
+      comfort[k] = blockedBy(x, y, RADIUS + 1.2) ? (blockedBy(x, y, RADIUS + 0.5) ? 4 : 2) : 1;
+    }
   }
 
-  // A mouse can drag from anywhere. A finger has to start on the dot, so a
-  // swipe anywhere else still scrolls the page; a tap walks to that spot.
-  let dragging = false;
-  let tap = null;
-  let tapWalk = null;
-  function nearWalker(e) {
-    const rect = canvas.getBoundingClientRect();
-    const [wx, wy] = toScreen(walker.x, walker.y);
-    return Math.hypot(e.clientX - rect.left - wx, e.clientY - rect.top - wy) < 44;
+  // Cheapest route from (x, y) to every reachable cell (Dijkstra on the grid).
+  function routesFrom(x, y) {
+    const n = COLS * ROWS;
+    const dist = new Float64Array(n).fill(Infinity);
+    const prev = new Int32Array(n).fill(-1);
+    const c0 = Math.max(0, Math.min(COLS - 1, Math.floor(x / CELL)));
+    const r0 = Math.max(0, Math.min(ROWS - 1, Math.floor(y / CELL)));
+    const heap = [];
+    const push = (d, k) => {
+      heap.push([d, k]);
+      let i = heap.length - 1;
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (heap[p][0] <= heap[i][0]) break;
+        [heap[p], heap[i]] = [heap[i], heap[p]];
+        i = p;
+      }
+    };
+    const pop = () => {
+      const top = heap[0], end = heap.pop();
+      if (heap.length) {
+        heap[0] = end;
+        let i = 0;
+        for (;;) {
+          const l = 2 * i + 1, r = l + 1;
+          let m = i;
+          if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+          if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+          if (m === i) break;
+          [heap[m], heap[i]] = [heap[i], heap[m]];
+          i = m;
+        }
+      }
+      return top;
+    };
+    // Start from the nearest open cell, in case the walker sits on a cell edge.
+    for (let ring = 0; ring <= 3 && !heap.length; ring++) {
+      for (let dr = -ring; dr <= ring; dr++) {
+        for (let dc = -ring; dc <= ring; dc++) {
+          const r = r0 + dr, c = c0 + dc;
+          if (r < 0 || r >= ROWS || c < 0 || c >= COLS) continue;
+          const k = r * COLS + c;
+          if (free[k] && dist[k] === Infinity) { dist[k] = 0; push(0, k); }
+        }
+      }
+    }
+    while (heap.length) {
+      const [d, k] = pop();
+      if (d > dist[k]) continue;
+      const r = Math.floor(k / COLS), c = k % COLS;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue;
+          const nr = r + dr, nc = c + dc;
+          if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) continue;
+          const nk = nr * COLS + nc;
+          if (!free[nk]) continue;
+          // No cutting a corner diagonally.
+          if (dr && dc && (!free[r * COLS + nc] || !free[nr * COLS + c])) continue;
+          const nd = d + (dr && dc ? Math.SQRT2 : 1) * (comfort[k] + comfort[nk]) / 2;
+          if (nd < dist[nk]) { dist[nk] = nd; prev[nk] = k; push(nd, nk); }
+        }
+      }
+    }
+    return { dist, prev };
   }
-  canvas.addEventListener("touchstart", (e) => {
-    const t = e.touches[0];
-    if (e.touches.length === 1 && t && nearWalker(t)) { dragging = true; e.preventDefault(); }
-  }, { passive: false });
-  canvas.addEventListener("touchmove", (e) => { if (dragging) e.preventDefault(); }, { passive: false });
-  canvas.addEventListener("pointerdown", (e) => {
-    if (soundOn) ensureAudio();
-    if (e.pointerType === "touch" && !dragging) {
-      tap = { x: e.clientX, y: e.clientY, t: performance.now() };
+
+  function clearLine(ax, ay, bx, by) {
+    const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 0.2);
+    for (let i = 1; i <= n; i++) {
+      if (blockedBy(ax + ((bx - ax) * i) / n, ay + ((by - ay) * i) / n, RADIUS + 0.25)) return false;
+    }
+    return true;
+  }
+
+  let wander = null;
+  const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+
+  function startWander(now) {
+    wander = { path: [], i: 0, pauseUntil: now + 1500, speed: 5, best: Infinity, lastProgress: now, recent: [] };
+  }
+
+  function planTrip(now) {
+    const { dist, prev } = routesFrom(walker.x, walker.y);
+    const here = roomAt(walker.x, walker.y);
+    // Reachable rooms, skipping where the dot is and the last two it visited.
+    // In each room, aim for its roomiest spots, so a small bath still counts.
+    const byRoom = new Map();
+    for (let k = 0; k < dist.length; k++) {
+      const ri = roomOf[k];
+      if (ri < 0 || dist[k] === Infinity || comfort[k] > 2) continue;
+      if ((here && ri === here.i) || wander.recent.includes(ri) || rooms[ri].name === "Stairs") continue;
+      const entry = byRoom.get(ri);
+      if (!entry || comfort[k] < entry.best) byRoom.set(ri, { best: comfort[k], cells: [k] });
+      else if (comfort[k] === entry.best) entry.cells.push(k);
+    }
+    const choices = [...byRoom.keys()];
+    if (!choices.length) { wander.recent = []; wander.pauseUntil = now + 1000; return; }
+    const ri = choices[Math.floor(Math.random() * choices.length)];
+    const { cells } = byRoom.get(ri);
+    const goal = cells[Math.floor(Math.random() * cells.length)];
+
+    // Walk the grid route back from the goal, then straighten it wherever
+    // a straight line is clear, so the dot walks like a person, not a grid.
+    const cellsOnRoute = [];
+    for (let k = goal; k !== -1; k = prev[k]) cellsOnRoute.push(k);
+    cellsOnRoute.reverse();
+    const pts = [{ x: walker.x, y: walker.y }].concat(
+      cellsOnRoute.map((k) => ({ x: ((k % COLS) + 0.5) * CELL, y: (Math.floor(k / COLS) + 0.5) * CELL })),
+    );
+    const path = [];
+    let i = 0;
+    while (i < pts.length - 1) {
+      let j = i + 1;
+      while (j + 1 < pts.length && clearLine(pts[i].x, pts[i].y, pts[j + 1].x, pts[j + 1].y)) j++;
+      path.push(pts[j]);
+      i = j;
+    }
+    wander.path = path;
+    wander.i = 0;
+    wander.best = Infinity;
+    wander.lastProgress = now;
+    wander.speed = rand(4.2, 6.5);
+    wander.recent = [ri, ...wander.recent].slice(0, 2);
+  }
+
+  function wanderStep(now, dt) {
+    if (wander.i >= wander.path.length) { planTrip(now); return; }
+    const p = wander.path[wander.i];
+    const dx = p.x - walker.x, dy = p.y - walker.y, dist = Math.hypot(dx, dy);
+    if (dist < 0.15) {
+      wander.i += 1;
+      wander.best = Infinity;
+      wander.lastProgress = now;
+      // Arrived: stand in the room a moment, the way a person takes it in.
+      if (wander.i >= wander.path.length) wander.pauseUntil = now + rand(1200, 3200);
       return;
     }
-    dragging = true;
-    canvas.setPointerCapture(e.pointerId);
-    takeOver();
-    tapWalk = null;
-    target = toPlan(e);
-  });
-  canvas.addEventListener("pointermove", (e) => { if (dragging && target && !demo) target = toPlan(e); });
-  canvas.addEventListener("pointerup", (e) => {
-    if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10 && performance.now() - tap.t < 450) {
-      takeOver();
-      target = toPlan(e);
-      tapWalk = { best: Infinity, since: performance.now() };
-    } else if (dragging) {
-      target = null;
-    }
-    tap = null;
-    dragging = false;
-    contactKind = null;
-  });
-  canvas.addEventListener("pointercancel", () => {
-    tap = null;
-    if (dragging) target = null;
-    dragging = false;
-    contactKind = null;
-  });
-
-  const ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
-  canvas.addEventListener("keydown", (e) => {
-    if (ARROWS[e.key]) { e.preventDefault(); takeOver(); keys.add(e.key); }
-  });
-  canvas.addEventListener("keyup", (e) => { keys.delete(e.key); if (!keys.size) contactKind = null; });
-  canvas.addEventListener("blur", () => keys.clear());
-
-  document.getElementById("reset").addEventListener("click", () => {
-    takeOver();
-    walker.x = start.x; walker.y = start.y;
-    heading.x = 0; heading.y = -1;
-    lastStep = { ...walker };
-    steps = []; rings = [];
-    room = roomAt(walker.x, walker.y);
-    doors.forEach((d) => { d.armed = distToSeg(walker.x, walker.y, d.seg) > 2; });
-    say("Foyer, just inside the front door.");
-    canvas.focus({ preventScroll: true });
-  });
+    if (dist < wander.best - 0.05) { wander.best = dist; wander.lastProgress = now; }
+    if (now - wander.lastProgress > 1500) { wander.path = []; return; } // stuck: pick again
+    const step = Math.min(dist, wander.speed * dt);
+    moveBy((dx / dist) * step, (dy / dist) * step, now);
+  }
 
   doors.forEach((d) => { d.armed = distToSeg(walker.x, walker.y, d.seg) > 2; });
   if (demo) startDemoAnnouncements();
@@ -910,30 +972,14 @@
           demo.pauseUntil = now + 4200;
           askQuestion();
         }
-        if (demo.i >= DEMO_PATH.length) endDemo(true);
+        if (demo.i >= DEMO_PATH.length) endDemo(now);
       } else {
         if (dist < demo.best - 0.05) { demo.best = dist; demo.lastProgress = now; }
         const step = Math.min(dist, 6.5 * dt);
         moveBy((dx / dist) * step, (dy / dist) * step, now);
       }
-    } else if (target && !demo) {
-      const dx = target.x - walker.x, dy = target.y - walker.y;
-      const dist = Math.hypot(dx, dy);
-      if (tapWalk) {
-        // A tapped spot: walk there, and give up if a wall stops progress.
-        if (dist < tapWalk.best - 0.05) { tapWalk.best = dist; tapWalk.since = now; }
-        if (dist < 0.2 || now - tapWalk.since > 700) { target = null; tapWalk = null; contactKind = null; }
-      }
-      if (target && dist > 0.05) {
-        const step = Math.min(dist, (tapWalk ? 9 : 16) * dt);
-        moveBy((dx / dist) * step, (dy / dist) * step, now);
-      }
-    } else if (keys.size) {
-      let vx = 0, vy = 0;
-      keys.forEach((k) => { vx += ARROWS[k][0]; vy += ARROWS[k][1]; });
-      const [px, py] = screenDirToPlan(vx, vy);
-      const m = Math.hypot(px, py) || 1;
-      moveBy((px / m) * 7 * dt, (py / m) * 7 * dt, now);
+    } else if (wander && printed && visible && now >= wander.pauseUntil) {
+      wanderStep(now, dt);
     }
 
     // Like the app, the front door chime plays every 1.5 s while you're moving.

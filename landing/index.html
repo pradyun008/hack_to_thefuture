@@ -48,15 +48,15 @@
 
         <figure class="explorer" aria-labelledby="explorer-title">
           <div class="explorer-bar">
-            <p class="explorer-title" id="explorer-title">Try it: walk the first floor of a real listing</p>
+            <p class="explorer-title" id="explorer-title">Watch a walk through the first floor of a real listing</p>
             <button class="toggle" type="button" id="sound-toggle" aria-pressed="false">
               <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><path d="M3 8h3l4-3.5v11L6 12H3z" fill="currentColor"/><path class="wave" d="M13 7.2c1 .8 1.5 1.7 1.5 2.8s-.5 2-1.5 2.8M15.2 5c1.7 1.4 2.6 3.1 2.6 5s-.9 3.6-2.6 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
               <span>Sound off</span>
             </button>
           </div>
           <div class="plan-frame">
-            <canvas id="plan" tabindex="0" role="application" aria-roledescription="floor plan explorer" aria-label="First floor of the demo house" aria-describedby="plan-help"></canvas>
-            <noscript><p class="noscript">The interactive floor plan needs JavaScript. The rest of the page works without it.</p></noscript>
+            <canvas id="plan" role="img" aria-label="First floor of the demo house, with a dot walking from room to room" aria-describedby="plan-help"></canvas>
+            <noscript><p class="noscript">The floor plan demo needs JavaScript. The rest of the page works without it.</p></noscript>
           </div>
           <div class="ears" aria-hidden="true">
             <p class="ears-title">What they hear <span class="ears-source" id="ears-source"></span></p>
@@ -67,10 +67,10 @@
             </div>
           </div>
           <figcaption>
-            <p class="demo-note" id="demo-note" hidden>Playing a short demo. Turn on sound to hear it, or touch the dot to take over.</p>
+            <p class="demo-note" id="demo-note" hidden>Playing a short demo. Turn on sound to hear it.</p>
             <p class="ask" id="ask" hidden><svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16"><rect x="7" y="2" width="6" height="10" rx="3" fill="currentColor"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg> They ask: <span></span></p>
             <p class="readout" id="readout" aria-live="polite">Foyer. Hardwood.</p>
-            <p class="help" id="plan-help">Drag the blue dot, or select the map and use the arrow keys. Walls stop you, the way they stop the walker in the app.</p>
+            <p class="help" id="plan-help">The blue dot is a buyer exploring on their own. Walls stop it, the way they stop the walker in the app. Turn on sound to hear what they hear.</p>
             <ul class="chips" aria-label="Last thing felt">
               <li data-chip="wall">Wall</li>
               <li data-chip="window">Window</li>
@@ -78,7 +78,6 @@
               <li data-chip="opening">Open plan</li>
               <li data-chip="front">Front door</li>
             </ul>
-            <button class="text-button" type="button" id="reset">Back to the front door</button>
           </figcaption>
         </figure>
       </div>
