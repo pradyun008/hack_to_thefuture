@@ -138,6 +138,25 @@ All answered by the app with fixed sentences; the model only labels.
 **Distance wording:** wherever a direction gets a distance, it's rough walking
 steps: "around 8 steps". Not feet, and not the floor unless it's another floor.
 
+## Route / about the house (agreed)
+Examples below are real: names and numbers from the app's map and grid paths
+(probe run 2026-12-10); only the sentence wording is new.
+
+| Action | Example phrasings | Answer (real example) |
+|---|---|---|
+| Route between rooms | "how do you get from the kitchen to the garage?" | "From the Kitchen, through the Foyer and Laundry room into the Garage, around 12 steps." (O'Donnell) |
+| Distance between rooms | "how far is the garage from the kitchen?" | "Around 9 steps." (Waterville) |
+| Doors outside | "is there a back door?", "how many ways out of the house?" | "3 doors outside: Sliding door to the backyard in the Breakfast nook, Front door in the Foyer, Garage door in the Garage." (Waterville) |
+| Between floors | "how do I get upstairs?" | "Stairs are off the Foyer." Plus, on the stairs' floor, where they are from you. |
+
+## Wording fixes found in the real run
+1. Upstairs rooms: "Bedroom 2 is upstairs. The stairs are around 15 steps
+   away. To walk there: Kitchen, turn 90 degrees left, 8 steps." (not
+   "Stairs, 15 steps. Kitchen, ...")
+2. Routes through many rooms: name at most 3.
+3. "Where am I" drops the floor surface ("carpet floor").
+4. Lowercase after "To walk there:".
+5. The room next to the stairs skips closets.
+
 ## Next
-Route / about the house (route between rooms, distance between rooms, doors
-outside, getting between floors). "Where is X" moved to Route / about me.
+Survey / about the house.
