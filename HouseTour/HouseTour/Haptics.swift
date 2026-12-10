@@ -99,31 +99,41 @@ final class Haptics {
         play(ordered.enumerated().map { tap(Double($0.offset) * 0.11, $0.element, 0.5) })
     }
 
-    /// Strength of every footstep, against the base values below. Testers found
-    /// the originals too faint to feel while walking; at 1.8 the strongest step
-    /// is 0.81, still under the wall's full-strength knock.
-    static let stepGain: Float = 1.8
+    /// One step taken: a single firm, dull tap, the same in every room, so
+    /// counting taps counts steps ("4 steps" is four of these). Dull (low
+    /// sharpness) so it can't pass for the wall's crisp full-strength knock, and
+    /// a lone tap with no body so it isn't the railing's thud.
+    func step() { play([tap(0, 0.8, 0.3)]) }
 
-    /// One footstep's worth of floor texture. Each floor is a different rhythm
-    /// (a smooth swell, a flat scrape, two soft pulses, three light ticks, a
-    /// long-short), because with eyes closed counting is easier than judging
-    /// sharpness. All under 200 ms with no crisp hits, so a floor never feels
-    /// like the wall's hard knock: that difference lives in sharpness, which
-    /// stays low, so strength can be raised with `stepGain` without blurring it.
+    /// The faintest thing in the vocabulary, a light crisp tick: the finger has
+    /// started walking. It is not a step, so the step count stays honest; the
+    /// first step lands one stride later.
+    func startWalking() { play([tap(0, 0.3, 0.9)]) }
+
+    /// Base strength of the floor patterns below. Testers found the originals
+    /// too faint to feel while walking; at 1.8 the strongest is 0.81, still
+    /// under the wall's full-strength knock.
+    static let floorGain: Float = 1.8
+
+    /// The floor you just walked onto, played once on entering a room. Each
+    /// floor is a different rhythm (a smooth swell, a flat scrape, two soft
+    /// pulses, three light ticks, a long-short), because with eyes closed
+    /// counting is easier than judging sharpness. All under 200 ms with no crisp
+    /// hits, so a floor never feels like the wall's hard knock.
     func texture(_ floor: FloorType) {
-        let g = Self.stepGain
-        let step = "Footstep · \(floor.rawValue.capitalized)"
+        let g = Self.floorGain
+        let name = "Floor · \(floor.rawValue.capitalized)"
         switch floor {
         case .carpet:    // no hits at all: one soft smooth swell
-            play(name: step, [buzz(0, 0.18, 0.4 * g, 0.05, attack: 0.07, release: 0.08)])
+            play(name: name, [buzz(0, 0.18, 0.4 * g, 0.05, attack: 0.07, release: 0.08)])
         case .concrete:  // flat gritty scrape: hard-edged, no swell, no taps
-            play(name: step, [buzz(0, 0.15, 0.45 * g, 0.35, release: 0.02)])
+            play(name: name, [buzz(0, 0.15, 0.45 * g, 0.35, release: 0.02)])
         case .tile:      // two short smooth pulses, far apart: mm ... mm
-            play(name: step, [buzz(0, 0.04, 0.4 * g, 0.5, release: 0.02), buzz(0.15, 0.04, 0.4 * g, 0.5, release: 0.02)])
+            play(name: name, [buzz(0, 0.04, 0.4 * g, 0.5, release: 0.02), buzz(0.15, 0.04, 0.4 * g, 0.5, release: 0.02)])
         case .hardwood:  // three fast light ticks, fading: tk-tk-tk
-            play(name: step, [tap(0, 0.4 * g, 0.45), tap(0.06, 0.33 * g, 0.45), tap(0.12, 0.26 * g, 0.45)])
+            play(name: name, [tap(0, 0.4 * g, 0.45), tap(0.06, 0.33 * g, 0.45), tap(0.12, 0.26 * g, 0.45)])
         case .deck:      // long then short: a hollow drone, then a dull knock
-            play(name: step, [buzz(0, 0.09, 0.45 * g, 0.2), tap(0.15, 0.45 * g, 0.3)])
+            play(name: name, [buzz(0, 0.09, 0.45 * g, 0.2), tap(0.15, 0.45 * g, 0.3)])
         case .unknown:
             break
         }
@@ -168,7 +178,8 @@ final class Haptics {
         let names = ["wall": "Wall knock", "window": "Window", "screen": "Screen", "railing": "Railing",
                      "doorway": "Doorway", "opening": "Opening", "frontDoor": "Front door",
                      "fixture": "Fixture", "stairs": "Stairs", "listening": "Mic",
-                     "facing": "Facing the guide", "path": "Path on / off"]
+                     "facing": "Facing the guide", "path": "Path on / off",
+                     "step": "Step", "startWalking": "Start walking"]
         return names[base] ?? base
     }
 

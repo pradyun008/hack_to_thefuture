@@ -25,6 +25,10 @@ final class FloorMapView: UIView {
     static let maxDeflection = 90.0
     /// Offset below this does nothing, so a resting finger never creeps.
     static let deadzone = 6.0
+    /// In one-flick-one-step mode: how far a push goes before it counts as a
+    /// step, and how near the middle the finger must come back to allow another.
+    static let flickDistance = 40.0
+    static let flickRearm = 15.0
 
     /// Off: a plain dark surface. On: the plan and the avatar, for people watching.
     var showMap = false {
@@ -54,6 +58,7 @@ final class FloorMapView: UIView {
     /// How far the finger is held above (negative) or below its landing point,
     /// in points. The AirPods own turning, so only this axis walks.
     private var stick = 0.0
+    private var flickArmed = true
     private var ticker: CADisplayLink?
 
     override init(frame: CGRect) {
@@ -71,7 +76,6 @@ final class FloorMapView: UIView {
         pointer.lineJoin = .round
         layer.addSublayer(pointer)
 
-        hint.text = "Hold and push up to walk. Triple tap: leave the path or rejoin it."
         hint.textColor = UIColor(white: 0.6, alpha: 1)
         hint.font = .preferredFont(forTextStyle: .body)
         hint.numberOfLines = 0
@@ -87,8 +91,23 @@ final class FloorMapView: UIView {
 
         isAccessibilityElement = true
         accessibilityLabel = "Touch surface"
-        accessibilityHint = "Turn your head with AirPods to face left or right. Press and hold, then push up to walk forward or down to walk back. Further is faster. Single tap for the room. Triple tap to leave the path or rejoin it. Hold the bottom of the screen to ask a question."
         accessibilityTraits = .allowsDirectInteraction
+        refreshHints()
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshHints),
+                                               name: UserDefaults.didChangeNotification, object: nil)
+    }
+
+    /// The on-screen and VoiceOver hints, which depend on the walking mode.
+    @objc private func refreshHints() {
+        let flick = Setting.flickSteps.isOn
+        hint.text = flick
+            ? "Push up for one step forward, down for one step back. Triple tap: leave the path or rejoin it."
+            : "Hold and push up to walk. Triple tap: leave the path or rejoin it."
+        let walking = flick
+            ? "Press, then push up to take one step forward or down to take one step back. Come back to the middle to take another."
+            : "Press and hold, then push up to walk forward or down to walk back. Further is faster."
+        accessibilityHint = "Turn your head with AirPods to face left or right. " + walking
+            + " Single tap for the room. Triple tap to leave the path or rejoin it. Hold the bottom of the screen to ask a question."
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -169,6 +188,7 @@ final class FloorMapView: UIView {
         startPoint = t.location(in: self)
         lastPoint = startPoint
         movedFar = false
+        flickArmed = true
         announceWork?.cancel()
         explorer.touchDown()
     }
@@ -182,6 +202,17 @@ final class FloorMapView: UIView {
         guard movedFar || p.distance(to: startPoint) > Self.deadzone else { return }
         stick = p.y - startPoint.y
         lastPoint = p
+        if Setting.flickSteps.isOn {
+            // One step per push. Holding does nothing more; coming back near
+            // the middle arms the next one.
+            if flickArmed, abs(stick) >= Self.flickDistance {
+                flickArmed = false
+                explorer.takeStep(forward: stick < 0)
+            } else if abs(stick) <= Self.flickRearm {
+                flickArmed = true
+            }
+            return
+        }
         startTicking()
     }
 

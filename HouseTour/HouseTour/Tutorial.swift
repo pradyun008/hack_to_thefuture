@@ -11,7 +11,7 @@ struct Tutorial {
 
     func run() async {
         var lessons: [(String, () async -> Void)] = [
-            ("Wear AirPods Pro and allow Motion access. Turn your head left or right to face that direction. Press and hold anywhere, then push up to walk forward and down to walk backward. The further you push, the faster you go, and lifting stops you. Sideways does nothing. On the fixed path, up follows the route. A short high pitched beep warns when you are within one foot of a virtual wall. You start inside the front door, facing in.", {}),
+            ("Wear AirPods Pro and allow Motion access. Turn your head left or right to face that direction. \(Setting.flickSteps.isOn ? "Press anywhere, then push up to take one step forward, or down to take one step back. Come back to the middle for the next step." : "Press and hold anywhere, then push up to walk forward and down to walk backward. The further you push, the faster you go, and lifting stops you.") Sideways does nothing. On the fixed path, up follows the route. A short high pitched beep warns when you are within one foot of a virtual wall. You start inside the front door, facing in.", {}),
             ("Wall. A hard knock, repeating while you push.", { haptics.wall() }),
             ("Window. A glassy double tap.", { haptics.window() }),
             ("A railing, where the floor drops away.", { haptics.railing() }),
@@ -19,9 +19,18 @@ struct Tutorial {
             ("Opening between rooms. One soft tap.", { haptics.opening() }),
             ("The front door.", { haptics.frontDoor(); audio.chime() }),
         ]
+        if Setting.stepTaps.isOn {
+            lessons.append((Setting.flickSteps.isOn
+                ? "A step. One firm tap. Each push up or down takes exactly one step, so count the taps."
+                : "A step. One firm tap, the same in every room. Count them: four taps is four steps. A faint tick means you've started moving.",
+                { await repeatTap() }))
+        }
+        if Setting.speakAhead.isOn {
+            lessons.append(("When you stop, you'll hear what's straight ahead and how many steps away.", {}))
+        }
         if Setting.textures.isOn {
             lessons += [
-                ("Every few steps you feel the floor. Carpet. A smooth swell.", { await repeatStep(.carpet) }),
+                ("Walking into a room, you feel its floor once. Carpet. A smooth swell.", { await repeatStep(.carpet) }),
                 ("Concrete. A flat scrape.", { await repeatStep(.concrete) }),
                 ("Tile. Two spaced pulses.", { await repeatStep(.tile) }),
                 ("Hardwood. Three light ticks.", { await repeatStep(.hardwood) }),
@@ -51,6 +60,15 @@ struct Tutorial {
         for _ in 0..<3 where !Task.isCancelled {
             haptics.texture(floor)
             try? await Task.sleep(nanoseconds: 600_000_000)
+        }
+    }
+
+    private func repeatTap() async {
+        haptics.startWalking()
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        for _ in 0..<4 where !Task.isCancelled {
+            haptics.step()
+            try? await Task.sleep(nanoseconds: 800_000_000)
         }
     }
 

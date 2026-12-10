@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import CoreMotion
+import UIKit
 #if DEBUG && targetEnvironment(simulator)
 import Network
 #endif
@@ -30,6 +31,15 @@ final class AppModel: ObservableObject {
     @Published private(set) var tutorialRunning = false
     /// The hold-to-talk button is down and the mic is open.
     @Published private(set) var listening = false
+    /// For whoever is running a demo: the address to open on the laptop, or
+    /// "Laptop connected". Nil while the laptop viewer is switched off.
+    @Published private(set) var laptopStatus: String?
+    /// The three ways in, offered on every launch: tour, explore, or learn.
+    @Published private(set) var choosingStart = false
+    enum StartChoice: String { case tour, explore, learn }
+    /// The room the laptop set for the walker to find, if any.
+    private var goal: LaptopViewer.Goal?
+    private var laptopTimer: Timer?
     private let listener = Listener()
     private var listenStart = Date.distantPast
     private var tutorialTask: Task<Void, Never>?
@@ -84,12 +94,99 @@ final class AppModel: ObservableObject {
         explorer.$floorIndex.sink { f in viewer.update { $0.floor = f } }.store(in: &houseBag)
         explorer.$roomName.sink { name in viewer.update { $0.room = name } }.store(in: &houseBag)
         explorer.$onRail.sink { on in viewer.update { $0.onRail = on } }.store(in: &houseBag)
+        // The route walked, for the laptop's trail. Floor changes arrive
+        // before the new position, so the point is read from the explorer.
+        explorer.$position.sink { [weak self] p in
+            guard let self else { return }
+            viewer.walked(to: p, floor: self.explorer.floorIndex)
+        }.store(in: &houseBag)
+        explorer.onStep = { [weak self] in
+            guard let self else { return }
+            viewer.walked(to: self.explorer.position, floor: self.explorer.floorIndex, step: true)
+            if self.goal != nil, self.goal?.ended == nil {
+                self.goal?.steps += 1
+                viewer.update { $0.goal = self.goal }
+            }
+        }
+        explorer.$roomName.dropFirst().removeDuplicates().sink { [weak self] name in
+            self?.walkedInto(name)
+        }.store(in: &houseBag)
+    }
+
+    // MARK: Goal (set from the laptop)
+
+    /// The laptop set a room to find. The walker starts over just inside the
+    /// front door, on a clean trail, and hears the goal. Nil clears it.
+    private func setGoal(_ target: (floor: Int, room: Int)?) {
+        guard let target, house.floors.indices.contains(target.floor),
+              house.floors[target.floor].rooms.indices.contains(target.room) else {
+            goal = nil
+            viewer.update { $0.goal = nil }
+            return
+        }
+        choosingStart = false
+        rebuild(DemoHouse.current)
+        viewer.clearTrail()
+        viewer.walked(to: explorer.position, floor: explorer.floorIndex)
+        let name = house.floors[target.floor].rooms[target.room].name
+        goal = LaptopViewer.Goal(name: name, floor: target.floor, room: target.room,
+                                 started: Date().timeIntervalSince1970, rooms: [explorer.roomName])
+        viewer.update { $0.goal = self.goal }
+        log("Goal set from the laptop: find the \(name)", who: "event")
+        speech.say("New goal. Find the \(name). You're just inside the front door.", interrupt: true)
+    }
+
+    /// Notes each room passed through, and ends the goal on arrival.
+    private func walkedInto(_ room: String) {
+        guard var g = goal, g.ended == nil else { return }
+        if g.rooms.last != room { g.rooms.append(room) }
+        if explorer.floorIndex == g.floor, explorer.currentRoom == g.room {
+            g.ended = Date().timeIntervalSince1970
+            let seconds = Int((g.ended! - g.started).rounded())
+            let time = seconds < 60 ? "\(seconds) seconds"
+                : "\(seconds / 60) minute\(seconds / 60 == 1 ? "" : "s") \(seconds % 60) seconds"
+            audio.chime()
+            // Queued after the room's own name, which the explorer is about to
+            // say, so the name isn't said twice back to back.
+            let line = Setting.speakRooms.isOn ? "You found it. \(g.steps) steps, \(time)."
+                                               : "You found the \(g.name). \(g.steps) steps, \(time)."
+            DispatchQueue.main.async { self.speech.say(line) }
+            log("Found the \(g.name): \(g.steps) steps, \(time), through " + g.rooms.joined(separator: " → "), who: "event")
+        }
+        goal = g
+        viewer.update { $0.goal = g }
+    }
+
+    private func refreshLaptopStatus() {
+        let status: String?
+        if !Setting.laptopViewer.isOn {
+            status = nil
+        } else if viewer.laptopConnected {
+            status = "Laptop connected"
+        } else if let url = LaptopViewer.urls.first(where: { $0.contains("172.20.10.") }) ?? LaptopViewer.urls.first {
+            // The hotspot address first: campus and guest Wi-Fi often block
+            // devices from reaching each other, and the hotspot never does.
+            status = "Laptop: " + url.replacingOccurrences(of: "http://", with: "")
+        } else {
+            status = "Laptop: turn on Personal Hotspot"
+        }
+        if status != laptopStatus { laptopStatus = status }
     }
 
     /// Swaps in another bundled house and names it. You start in free roam at
     /// its front door; the guided tour waits to be asked for.
     func switchHouse(to demo: DemoHouse) {
         log("Switched house to \(demo.title)")
+        rebuild(demo)
+        goal = nil
+        viewer.update { $0.goal = nil }
+        viewer.clearTrail()
+        speech.request("\(house.address). \(house.summary)")
+    }
+
+    /// A fresh explorer, tour, and guide for `demo`, starting in free roam
+    /// just inside the front door. Stops whatever was running.
+    private func rebuild(_ demo: DemoHouse) {
         stopTutorial()
         guide.stop(silently: true)
         if tourRunning {
@@ -105,7 +202,6 @@ final class AppModel: ObservableObject {
         tour = GuidedTour(explorer: explorer, speech: speech)
         guide = Guide(explorer: explorer, speech: speech, haptics: haptics, audio: audio)
         connectHouse(demo)
-        speech.request("\(house.address). \(house.summary)")
     }
 
     /// Mirror the tour state and speech to the laptop viewer, and start or stop
@@ -126,8 +222,21 @@ final class AppModel: ObservableObject {
                 $0.saidAt = Date().timeIntervalSince1970
             }
         }
-        let sync = { Setting.laptopViewer.isOn ? viewer.start() : viewer.stop() }
+        viewer.onGoal = { [weak self] target in self?.setGoal(target.map { (floor: $0.0, room: $0.1) }) }
+        let sync = { [weak self] in
+            let on = Setting.laptopViewer.isOn
+            on ? viewer.start() : viewer.stop()
+            // A locked phone suspends the app and the server with it, which
+            // freezes the laptop mid-demo. Stay awake while a laptop may watch.
+            UIApplication.shared.isIdleTimerDisabled = on
+            self?.refreshLaptopStatus()
+        }
         sync()
+        // The address can change (hotspot on, Wi-Fi joined), and so can
+        // whether a laptop is watching.
+        laptopTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.refreshLaptopStatus()
+        }
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: DispatchQueue.main)
             .sink { _ in sync() }
@@ -155,7 +264,28 @@ final class AppModel: ObservableObject {
     /// First launch: the haptic tutorial. Every launch starts in free roam; the
     /// guided tour waits to be asked for ("start the tour").
     func firstLaunch(tutorial: Bool) {
-        if tutorial { runTutorial() }
+        offerStart()
+    }
+
+    /// Every launch asks how to begin, by voice and as three tall bands that
+    /// fill the screen, so a first-timer isn't dropped into a dark screen and
+    /// the next person handed the phone in a demo gets the same start.
+    func offerStart() {
+        choosingStart = true
+        speech.say("\(house.address). Tap the top of the screen for the guided tour, the middle to explore on your own, or the bottom to learn the controls.",
+                   interrupt: true)
+    }
+
+    func choose(_ choice: StartChoice) {
+        guard choosingStart else { return }
+        choosingStart = false
+        log("Start: \(choice.rawValue)")
+        switch choice {
+        case .tour: if !tourRunning { toggleTour() }
+        case .explore:
+            speech.say("Exploring on your own. Push up to walk. Hold the bottom of the screen to ask a question.", interrupt: true)
+        case .learn: runTutorial()
+        }
     }
 
     func toggleTour() {
