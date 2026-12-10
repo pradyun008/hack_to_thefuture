@@ -46,6 +46,38 @@ Two ideas from orientation & mobility:
 Not on the map, so the answer is "I don't know": furniture, appliances (but the
 island), switches, ceiling height, whether a door is open.
 
+## Route / about me (agreed)
+
+| Action | Example phrasings | What happens |
+|---|---|---|
+| Go to | "take me to the kitchen", "how do I get to the kitchen", "walk me to the kitchen" | Starts the guide |
+| Next step | "now what", "what next", "where now", "again" | Next step from where you are |
+| How much further | "how far left", "am I close?" | Remaining steps to the destination |
+| Am I on track | "am I going the right way?" | "Yes", or the correction from where you are |
+| Where am I going | "where was I headed?" | "Kitchen, 6 steps away" |
+| Change destination | "actually, the bathroom instead" | Guide switches to the new room |
+| Stop / pause | "stop", "hold on", "cancel" | Guide goes quiet, destination kept |
+| Resume | "keep going", "continue", "let's go" | Trip picks up from where you are |
+| Take me back | "take me back", "go back to where I was" | Guides to the room the trip started in |
+| Which way | "which way is the kitchen?" | One answer: turn and direction |
+| How far | "how far is the kitchen?" | One answer: walking distance in steps |
+| Nearest door | "where's the nearest door?", "how do I get out?" | One answer: nearest door, turn and steps |
+
+**The guide only starts with a verb of going** (take, go, get to, bring, lead,
+walk, head, guide, and the like, by meaning). A room alone, or a question
+without one, gets a one-time answer:
+- "Which way / how far / where's the kitchen?": one answer.
+- "I need the bathroom": one answer.
+- "Kitchen, please": one answer plus a hint: "Kitchen, 6 steps ahead. Say
+  *take me there* to be guided."
+- "How do I get to the kitchen?" counts as going: starts the guide.
+- "Ok, take me there" after asking about a room: guides to that room.
+
+**Memory (kept by the app):**
+1. Destination: until you arrive or start a new trip. "Stop" pauses, keeps it.
+2. Last room mentioned: so "take me there" works after a question.
+3. Starting room of each trip: for "take me back".
+4. After arriving, "now what": "You're in the kitchen. Where to next?"
+
 ## Next
-Go box by box and settle which questions each covers, starting with
-Route / about me (take me there, now what, memory).
+Landmark / about me.
