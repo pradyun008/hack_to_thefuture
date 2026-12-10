@@ -12,9 +12,7 @@ final class Haptics {
     func doorway() {}
     func fixture() {}
     func path(on: Bool) {}
-    func texture(_ type: FloorType) {}
     func step() {}
-    func startWalking() {}
 }
 final class SpatialAudio {
     var warnings = 0
@@ -32,7 +30,7 @@ final class Speaker {
     func say(_ message: String, interrupt: Bool = false, dedupe: Double = 0) {}
 }
 enum Setting {
-    case wind, speakObstacles, speakRooms, speakDoors, textures, wallHum, beacon, stepTaps, speakAhead
+    case wind, speakObstacles, speakRooms, speakDoors, wallHum, beacon, stepTaps, speakAhead
     var isOn: Bool { false }
 }
 

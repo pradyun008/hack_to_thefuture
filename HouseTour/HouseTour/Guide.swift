@@ -96,7 +96,6 @@ final class Guide {
         } else if off <= Self.facingDegrees, facingArmed {
             facingArmed = false
             stopTicks()
-            haptics.facing()
             speech.request("Facing it.")
         }
     }

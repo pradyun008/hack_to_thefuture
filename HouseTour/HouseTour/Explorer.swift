@@ -202,13 +202,11 @@ final class Explorer: ObservableObject {
     /// avatar walks freely and walls stop it as usual, for feeling out a room;
     /// back on, it returns to the nearest point of the route on this floor.
     /// The confirmations cut off whatever else is playing: a mode change nobody
-    /// hears leaves every direction after it making no sense. Each way has its
-    /// own buzz too, so it's felt even if the words are missed.
+    /// hears leaves every direction after it making no sense.
     func toggleRail() {
         guard let rail else { return }
         if onRail {
             onRail = false
-            haptics.path(on: false)
             speech.say("Off the path. Triple tap to come back.", interrupt: true)
             return
         }
@@ -220,7 +218,6 @@ final class Explorer: ObservableObject {
         railRun = run
         railPos = rail.project(position, run: run, near: railPos)
         teleport(to: rail.point(run: run, at: railPos), floor: floorIndex, heading: railHeading(rail))
-        haptics.path(on: true)
         speech.say("Back on the path. " + roomLabel + ".", interrupt: true)
     }
 
@@ -244,10 +241,7 @@ final class Explorer: ObservableObject {
         }
         position = p
         audio.moveListener(to: p)
-        // The first movement of a push gets a light tick at once, so a gentle
-        // push isn't seconds of nothing. The step itself lands one stride on:
-        // taps count strides completed, matching "4 steps" in directions.
-        if touchDistance == 0, !stepping, Setting.stepTaps.isOn { haptics.startWalking() }
+        // Taps count strides completed, matching "4 steps" in directions.
         touchDistance += d
         if !stepping {
             strideDistance += d
@@ -533,7 +527,6 @@ final class Explorer: ObservableObject {
         wallWarningArmed = true
         let goingUp = floorIndex == 0
         floorIndex = goingUp ? 1 : 0
-        if viaStairs { haptics.stairs(up: goingUp) }
         if onRail, let rail, let run = rail.run(onFloor: floorIndex) {
             // The route's two stretches meet on the stairs, so rejoin the new
             // one at whichever of its ends is the staircase.
@@ -668,9 +661,6 @@ final class Explorer: ObservableObject {
     private func commit(_ room: Int?) {
         guard room != currentRoom else { return }
         setRoom(room)
-        // The floor is felt once, on arrival, instead of on every step, so a
-        // step feels the same everywhere and a new texture means a new room.
-        if Setting.textures.isOn, let room { haptics.texture(floor.rooms[room].floor) }
         guard !crossedRecently("room \(room ?? -1)") else { return }
         // Queue behind a door name said a moment ago instead of cutting it off.
         let doorJustSpoken = Date().timeIntervalSince(lastDoorSpeech) < 1.5
@@ -726,14 +716,8 @@ final class Explorer: ObservableObject {
         // Closet doors can sit side by side; only the nearest one speaks.
         guard let arrived else { return }
         let door = floor.doors[arrived.index]
-        if door.isFront {
-            haptics.frontDoor()
-            audio.chime()
-        } else if door.kind == "opening" {
-            haptics.opening()
-        } else {
-            haptics.doorway()
-        }
+        haptics.doorway()
+        if door.isFront { audio.chime() }
         if !crossedRecently("door \(arrived.index)"), Setting.speakDoors.isOn, !speech.isNarrating {
             speech.say(doorName(door, from: lastLabel ?? currentRoom))
             lastDoorSpeech = Date()
@@ -745,7 +729,6 @@ final class Explorer: ObservableObject {
         guard name != currentFixture else { return }
         currentFixture = name
         if let name {
-            haptics.fixture()
             if Setting.speakObstacles.isOn, !speech.isNarrating { speech.say(name + ".", dedupe: 3) }
         }
     }

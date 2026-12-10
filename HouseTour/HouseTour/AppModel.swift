@@ -364,7 +364,6 @@ final class AppModel: ObservableObject {
         }
         listening = true
         listenStart = Date()
-        haptics.listening(true)
         audio.cue(listening: true)
     }
 
@@ -373,7 +372,6 @@ final class AppModel: ObservableObject {
     func stopListening() {
         guard listening else { return }
         listening = false
-        haptics.listening(false)
         let held = Date().timeIntervalSince(listenStart)
         guard held >= 0.3 else {
             listener.cancel()

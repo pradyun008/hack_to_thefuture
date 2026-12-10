@@ -46,103 +46,29 @@ final class Haptics {
 
     // MARK: Vocabulary
 
-    /// Hard, crisp knock. The only full-strength, full-sharpness single hit in
-    /// the vocabulary, so it can't be mistaken for a floor.
+    /// Three patterns and a hum, so the whole set is learned in seconds: a
+    /// step, something in the way, a way through. What kind of wall or door
+    /// it is comes from speech, not from a different vibration, because a
+    /// dozen near-identical buzzes were more to learn than they told you.
+
+    /// Hard, crisp knock: anything you can't walk through. Wall, window, porch
+    /// screen, railing, and the edge of a drop all feel the same. The only
+    /// full-strength, full-sharpness hit, so it can't be mistaken for a step.
     func wall() { play([tap(0, 1.0, 1.0)]) }
 
-    /// Glassy double ping.
-    func window() { play([tap(0, 0.8, 1.0), tap(0.07, 0.45, 1.0)]) }
-
-    /// Light knock with a short fizz, for the porch screens.
-    func screen() { play([tap(0, 0.6, 0.8), buzz(0.02, 0.1, 0.3, 0.9)]) }
-
-    /// Dull, heavy thud: a railing or the edge of an open drop.
-    func railing() { play([tap(0, 0.9, 0.15), buzz(0, 0.12, 0.5, 0.1, release: 0.1)]) }
-
     func blocked(_ kind: CellKind) {
-        switch kind {
-        case .wall: wall()
-        case .window: window()
-        case .screen: screen()
-        case .railing, .void: railing()
-        case .open: break
-        }
+        if kind != .open { wall() }
     }
 
-    /// Two quick light taps.
+    /// Two quick light taps: a way through. Every door, opening, and the
+    /// front door (which also chimes).
     func doorway() { play([tap(0, 0.55, 0.6), tap(0.09, 0.55, 0.6)]) }
-
-    /// One soft tap where open-plan rooms meet.
-    func opening() { play([tap(0, 0.35, 0.5)]) }
-
-    /// Tap, tap, pause, tap.
-    func frontDoor() { play([tap(0, 0.85, 0.8), tap(0.13, 0.85, 0.8), tap(0.45, 1.0, 0.8)]) }
-
-    /// Three quick light ticks: you're facing where the guide pointed.
-    func facing() { play([tap(0, 0.5, 1.0), tap(0.05, 0.5, 1.0), tap(0.1, 0.5, 1.0)]) }
-
-    /// Stepping onto the path: a swell that ends in a snap, like clicking onto
-    /// a track. Off is the reverse, a snap that fades. Longer than anything
-    /// else here, so it can't pass for a door or a bump.
-    func path(on: Bool) {
-        play(on ? [buzz(0, 0.25, 0.7, 0.3, attack: 0.2), tap(0.27, 0.8, 0.9)]
-                : [tap(0, 0.8, 0.9), buzz(0.03, 0.25, 0.7, 0.3, release: 0.2)])
-    }
-
-    /// Soft, dull bump for built-ins you can walk around.
-    func fixture() { play([buzz(0, 0.12, 0.6, 0.1, attack: 0.03, release: 0.06)]) }
-
-    /// Rising ladder of taps (falling when going down).
-    func stairs(up: Bool) {
-        let levels: [Float] = [0.3, 0.42, 0.54, 0.66, 0.78, 0.9]
-        let ordered = up ? levels : levels.reversed()
-        play(ordered.enumerated().map { tap(Double($0.offset) * 0.11, $0.element, 0.5) })
-    }
 
     /// One step taken: a single firm, dull tap, the same in every room, so
     /// counting taps counts steps ("4 steps" is four of these). Dull (low
-    /// sharpness) so it can't pass for the wall's crisp full-strength knock, and
-    /// a lone tap with no body so it isn't the railing's thud.
+    /// sharpness) so it can't pass for the wall's crisp knock, and single so
+    /// it can't pass for a doorway.
     func step() { play([tap(0, 0.8, 0.3)]) }
-
-    /// The faintest thing in the vocabulary, a light crisp tick: the finger has
-    /// started walking. It is not a step, so the step count stays honest; the
-    /// first step lands one stride later.
-    func startWalking() { play([tap(0, 0.3, 0.9)]) }
-
-    /// Base strength of the floor patterns below. Testers found the originals
-    /// too faint to feel while walking; at 1.8 the strongest is 0.81, still
-    /// under the wall's full-strength knock.
-    static let floorGain: Float = 1.8
-
-    /// The floor you just walked onto, played once on entering a room. Each
-    /// floor is a different rhythm (a smooth swell, a flat scrape, two soft
-    /// pulses, three light ticks, a long-short), because with eyes closed
-    /// counting is easier than judging sharpness. All under 200 ms with no crisp
-    /// hits, so a floor never feels like the wall's hard knock.
-    func texture(_ floor: FloorType) {
-        let g = Self.floorGain
-        let name = "Floor · \(floor.rawValue.capitalized)"
-        switch floor {
-        case .carpet:    // no hits at all: one soft smooth swell
-            play(name: name, [buzz(0, 0.18, 0.4 * g, 0.05, attack: 0.07, release: 0.08)])
-        case .concrete:  // flat gritty scrape: hard-edged, no swell, no taps
-            play(name: name, [buzz(0, 0.15, 0.45 * g, 0.35, release: 0.02)])
-        case .tile:      // two short smooth pulses, far apart: mm ... mm
-            play(name: name, [buzz(0, 0.04, 0.4 * g, 0.5, release: 0.02), buzz(0.15, 0.04, 0.4 * g, 0.5, release: 0.02)])
-        case .hardwood:  // three fast light ticks, fading: tk-tk-tk
-            play(name: name, [tap(0, 0.4 * g, 0.45), tap(0.06, 0.33 * g, 0.45), tap(0.12, 0.26 * g, 0.45)])
-        case .deck:      // long then short: a hollow drone, then a dull knock
-            play(name: name, [buzz(0, 0.09, 0.45 * g, 0.2), tap(0.15, 0.45 * g, 0.3)])
-        case .unknown:
-            break
-        }
-    }
-
-    /// The mic opening (a swell) or closing (a fade), for the hold-to-talk button.
-    func listening(_ on: Bool) {
-        play([buzz(0, 0.2, 0.7, 0.6, attack: on ? 0.18 : 0, release: on ? 0 : 0.18)])
-    }
 
     /// Continuous hum that rises as the avatar nears a wall. 0 turns it off.
     func proximity(_ level: Float) {
@@ -175,11 +101,7 @@ final class Haptics {
     /// "wall()" to "Wall knock": the caller's name, as the viewer shows it.
     private static func label(_ caller: String) -> String {
         let base = String(caller.prefix { $0 != "(" })
-        let names = ["wall": "Wall knock", "window": "Window", "screen": "Screen", "railing": "Railing",
-                     "doorway": "Doorway", "opening": "Opening", "frontDoor": "Front door",
-                     "fixture": "Fixture", "stairs": "Stairs", "listening": "Mic",
-                     "facing": "Facing the guide", "path": "Path on / off",
-                     "step": "Step", "startWalking": "Start walking"]
+        let names = ["wall": "Wall knock", "doorway": "Doorway", "step": "Step"]
         return names[base] ?? base
     }
 
@@ -190,16 +112,6 @@ final class Haptics {
             CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
             CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness),
         ], relativeTime: time)
-    }
-
-    private func buzz(_ time: Double, _ duration: Double, _ intensity: Float, _ sharpness: Float,
-                      attack: Float = 0, release: Float = 0) -> CHHapticEvent {
-        CHHapticEvent(eventType: .hapticContinuous, parameters: [
-            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
-            CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness),
-            CHHapticEventParameter(parameterID: .attackTime, value: attack),
-            CHHapticEventParameter(parameterID: .releaseTime, value: release),
-        ], relativeTime: time, duration: duration)
     }
 
     private func play(name: String = #function, _ events: [CHHapticEvent]) {

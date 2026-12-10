@@ -4,7 +4,7 @@ import SwiftUI
 /// testers found everything-on overwhelming, so only what's needed to walk the
 /// house is on at first. The settings sheet and Explorer read the same keys.
 enum Setting: String, CaseIterable, Identifiable {
-    case stepTaps, flickSteps, speakAhead, wallHum, beacon, textures, wind, turnTicks, speakRooms, speakDoors, speakObstacles, showMap, laptopViewer
+    case stepTaps, flickSteps, speakAhead, wallHum, beacon, wind, turnTicks, speakRooms, speakDoors, speakObstacles, showMap, laptopViewer
 
     var id: String { rawValue }
 
@@ -15,7 +15,6 @@ enum Setting: String, CaseIterable, Identifiable {
         case .speakAhead: "Say what's ahead when you stop"
         case .wallHum: "Wall approach hum"
         case .beacon: "Front door chime while touching"
-        case .textures: "Floor texture vibration"
         case .wind: "Wind sound outside"
         case .turnTicks: "Turn ticks while guiding"
         case .speakRooms: "Speak room names"
@@ -33,7 +32,6 @@ enum Setting: String, CaseIterable, Identifiable {
         case .speakAhead: "A moment after you lift your finger, says what is straight ahead and how many steps away."
         case .wallHum: "A vibration that grows as you get close to a wall."
         case .beacon: "A repeating chime placed at the front door."
-        case .textures: "A pattern when you walk into a room that tells hardwood, carpet, tile, concrete, and deck apart."
         case .wind: "Loops quietly while you are outside the house."
         case .turnTicks: "A soft tick in the ear you should turn toward, until you face the way to go."
         case .speakRooms: "Says the room name when you walk into it."
@@ -47,7 +45,7 @@ enum Setting: String, CaseIterable, Identifiable {
     var defaultValue: Bool {
         switch self {
         case .stepTaps, .speakAhead, .turnTicks, .speakRooms, .speakDoors, .laptopViewer: true
-        case .flickSteps, .textures, .wallHum, .beacon, .wind, .speakObstacles, .showMap: false
+        case .flickSteps, .wallHum, .beacon, .wind, .speakObstacles, .showMap: false
         }
     }
 
