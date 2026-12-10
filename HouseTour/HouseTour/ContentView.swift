@@ -29,10 +29,11 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
+                .accessibilitySortPriority(1)
                 // Said as a sentence instead of "First floor dot Kitchen". While
                 // the start choices are up, it's the VoiceOver welcome.
                 .accessibilityLabel(app.choosingStart
-                    ? "Welcome to \(app.house.address). Three choices fill the screen. The guided tour is at the top, exploring on your own is in the middle, and learning the controls is at the bottom. Touch one to hear it, then double tap to pick."
+                    ? "Welcome to \(app.house.address). Three choices fill the screen. The guided tour is at the top, exploring on your own is in the middle, and learning the controls is at the bottom. Touch one to hear it, then double tap to pick. Settings is in the top right corner."
                     : "\(app.house.address). \(app.floorLabel), \(app.explorer.roomName).")
                 Button {
                     app.interrupt()
@@ -41,9 +42,10 @@ struct ContentView: View {
                     Image(systemName: "gearshape").font(.title2)
                 }
                 .accessibilityLabel("Settings")
-                // Out of the way while choosing, so the first swipe after the
-                // welcome lands on the first choice.
-                .accessibilityHidden(app.choosingStart)
+                // Still findable by touch in the top right, but last when
+                // swiping, so the first swipe after the welcome lands on the
+                // first choice.
+                .accessibilitySortPriority(-1)
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
@@ -67,6 +69,9 @@ struct ContentView: View {
                 }
             }
         }
+        // One container, so the sort priorities above order the top line,
+        // the choices, and Settings against each other.
+        .accessibilityElement(children: .contain)
         .sheet(isPresented: $showingSettings) {
             SettingsView(calibrateForward: app.calibrateForward) {
                 showingSettings = false
