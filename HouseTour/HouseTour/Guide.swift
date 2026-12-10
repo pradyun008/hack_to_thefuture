@@ -21,6 +21,14 @@ final class Guide {
     private var aim: CGPoint?
     /// Where you stood when it was spoken.
     private var legStart: CGPoint?
+    /// Feet walked since the last direction, where you last were, and when you
+    /// last moved: a stop after walking gets the next direction.
+    private var walked = 0.0
+    private var lastPosition: CGPoint?
+    private var lastMoved = Date()
+    /// When the current direction was given.
+    private var spokenAt = Date()
+    private var pauseTimer: Timer?
     /// Whether facing `aim` should tick. Off once it has, back on after
     /// turning well away, so wobbling at the edge doesn't tick over and over.
     private var facingArmed = false
@@ -67,6 +75,8 @@ final class Guide {
         }
         goal = (f, room)
         lastRoom = (explorer.floorIndex, explorer.currentRoom)
+        lastPosition = explorer.position
+        startPauseTimer()
         guard let trip = Directions.trip(to: room, onFloor: f, explorer) else {
             goal = nil
             speech.say("\(name), no way there from here.", interrupt: true)
@@ -82,6 +92,7 @@ final class Guide {
     func stop(silently: Bool = false) {
         guard running else { return }
         goal = nil
+        stopPauseTimer()
         aimAt(nil)
         if !silently { speech.say("Guide stopped.", interrupt: true) }
     }
@@ -93,6 +104,39 @@ final class Guide {
         guard let goal, let leg = Directions.leg(to: goal.room, onFloor: goal.floor, explorer) else { return }
         aimAt(leg.aim)
         speech.say(leg.text, interrupt: interrupt)
+    }
+
+    /// Having walked at least `tryFeet` since the last direction, or walked
+    /// into a wall, and then stood still for `pauseSeconds`, you get the next
+    /// direction, worked out afresh from where you are and the way you face. Whatever you did, right
+    /// or wrong, short or long, the next step starts from there. Called by a
+    /// timer while guiding.
+    func pauseCheck(at now: Date = Date()) {
+        let tried = walked >= Self.tryFeet || explorer.lastBump > spokenAt
+        let still = now.timeIntervalSince(max(lastMoved, explorer.lastBump)) >= Self.pauseSeconds
+        guard let goal, tried, still,
+              explorer.floorIndex == goal.floor || !explorer.isOnStairs,
+              let leg = Directions.leg(to: goal.room, onFloor: goal.floor, explorer) else { return }
+        aimAt(leg.aim)
+        speech.say(leg.text)
+    }
+
+    /// How long standing still after walking counts as a stop, and how far
+    /// counts as having walked rather than shuffled.
+    static let pauseSeconds = 1.0
+    static let tryFeet = 0.5
+    static let pauseCheckInterval = 0.25
+
+    private func startPauseTimer() {
+        stopPauseTimer()
+        pauseTimer = Timer.scheduledTimer(withTimeInterval: Self.pauseCheckInterval, repeats: true) { [weak self] _ in
+            self?.pauseCheck()
+        }
+    }
+
+    private func stopPauseTimer() {
+        pauseTimer?.invalidate()
+        pauseTimer = nil
     }
 
     /// Called on every head turn. Ticks once when you come to face the leg's
@@ -127,6 +171,8 @@ final class Guide {
     private func aimAt(_ point: CGPoint?, from start: CGPoint? = nil) {
         aim = point
         legStart = start ?? explorer.position
+        walked = 0
+        spokenAt = Date()
         stopTicks()
         guard let point else { return }
         facingArmed = abs(turnAngle(from: explorer.position, to: point, heading: heading)) > Self.facingDegrees
@@ -159,6 +205,11 @@ final class Guide {
     /// there's one direction per move. Reaching the goal or a new floor speaks too.
     func update() {
         guard let goal else { return }
+        if let last = lastPosition, explorer.position.distance(to: last) > 0.001 {
+            walked += explorer.position.distance(to: last)
+            lastMoved = Date()
+        }
+        lastPosition = explorer.position
         let now = (floor: explorer.floorIndex, room: explorer.currentRoom)
         let newRoom = now.floor != lastRoom?.floor || now.room != lastRoom?.room
         let atCorner = aim.flatMap { aim in legStart.map { start in progress(from: start, to: aim) } } ?? false
@@ -170,6 +221,7 @@ final class Guide {
         lastRoom = now
         if now.floor == goal.floor, now.room == goal.room {
             self.goal = nil
+            stopPauseTimer()
             aimAt(nil)
             // Walking in already says the room's name, unless that's switched off.
             let name = explorer.house.floors[goal.floor].rooms[goal.room].name

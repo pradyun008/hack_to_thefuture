@@ -231,6 +231,13 @@ func parseMove(_ text: String) -> (turn: Double, feet: Double)? {
 @discardableResult
 func walk(_ e: Explorer, saying text: String) -> Double {
     guard let move = parseMove(text) else { return 0 }
+    return walk(e, turn: move.turn, feet: move.feet)
+}
+
+/// Turns `turn` degrees (+ right) and walks `feet`. Returns how far it got.
+@discardableResult
+func walk(_ e: Explorer, turn: Double, feet: Double) -> Double {
+    let move = (turn: turn, feet: feet)
     let start = e.position
     e.faceHead(e.heading + move.turn * .pi / 180)
     if move.feet < Explorer.stride {
@@ -409,6 +416,62 @@ func directionsFollowThePath(_ name: String, _ house: House) {
     check(off.count * 20 <= trips, "\(name): \(off.count) of \(trips) trips walk well past the path, e.g. \(off.prefix(3))")
 }
 
+
+/// Someone who doesn't follow the guide exactly: every third move turned 45
+/// degrees the wrong way, other moves of 3 steps or more a step short or long.
+/// Corrected back at a spot they've been before, they take more care and do
+/// that move as said: nobody makes the same mistake at the same spot forever. After each move they
+/// stand still, then follow the newest line. They get there from every room
+/// without tapping once. Hearing "You're there" counts: a person stops there,
+/// even if the step they were taking would have carried them on.
+func guideCorrectsSloppyMoves(_ name: String, _ house: House) {
+    var taps = 0, trips = 0
+    eachPair(house) { f, plan, s, g in
+        guard !plan.rooms[s].isStairs, !plan.rooms[g].isStairs else { return }
+        trips += 1
+        let speaker = Speaker()
+        let e = Explorer(house: house, haptics: Haptics(), audio: SpatialAudio(), speech: speaker, onRail: false)
+        e.faceHead(0)
+        e.teleport(to: plan.target(ofRoom: s), floor: f, heading: 0)
+        let guide = Guide(explorer: e, speech: speaker, haptics: Haptics(), audio: SpatialAudio())
+        e.onUpdate = { guide.update() }
+        speaker.said = []
+        guide.start(room: g, onFloor: f)
+        e.touchDown()
+        var n = 0, been: [CGPoint] = []
+        let there = { e.currentRoom == g || speaker.said.last?.hasSuffix("You're there.") == true }
+        for _ in 0..<30 {
+            if there() { break }
+            guard let line = speaker.said.last else { break }
+            let heard = speaker.said.count
+            n += 1
+            if let sentence = line.components(separatedBy: ". ").last(where: { parseMove($0) != nil }),
+               let move = parseMove(sentence) {
+                // Every third move turned wrong; the others, when 3 steps or
+                // more, a step short or long. Shorter counts are hard to get wrong.
+                let careful = been.contains { $0.distance(to: e.position) < 1 }
+                been.append(e.position)
+                let turn = move.turn + (!careful && n % 3 == 0 ? (n % 2 == 0 ? 45 : -45) : 0)
+                let miscount = !careful && n % 3 != 0 && move.feet >= 3 * Explorer.stride
+                let feet = miscount ? move.feet + (n % 2 == 0 ? Explorer.stride : -Explorer.stride) : move.feet
+                walk(e, turn: turn, feet: feet)
+            } else {
+                // "Right here": stand still, and the app names the room.
+                RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            }
+            if there() { break }
+            // Stand still a moment.
+            guide.pauseCheck(at: Date().addingTimeInterval(Guide.pauseSeconds + 0.1))
+            if speaker.said.count == heard {
+                taps += 1
+                guide.repeatLeg()
+            }
+        }
+        check(there(), "\(name) floor \(f): a sloppy walker didn't get from \(plan.rooms[s].name) to \(plan.rooms[g].name): \(speaker.said)")
+    }
+    check(taps == 0, "\(name): a sloppy walker had to tap \(taps) times in \(trips) trips")
+}
+
 @main struct RouteRegression {
     static func main() throws {
         for name in ["house", "waterville"] {
@@ -432,6 +495,8 @@ func directionsFollowThePath(_ name: String, _ house: House) {
             print("PASS: \(name) the guide alone gets you there")
             guideUsesFewMoves(name, house)
             print("PASS: \(name) the guide uses few moves")
+            guideCorrectsSloppyMoves(name, house)
+            print("PASS: \(name) the guide corrects sloppy moves")
         }
         try guideSpeaksAtCorners()
         let waterville = try load("waterville")

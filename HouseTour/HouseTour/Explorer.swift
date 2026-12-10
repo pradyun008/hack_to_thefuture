@@ -31,6 +31,8 @@ final class Explorer: ObservableObject {
     /// Called after every move, room change, and floor change. The guided tour
     /// watches it for checkpoint arrivals.
     var onUpdate: (() -> Void)?
+    /// When the avatar last pushed into a wall or anything else that stops it.
+    private(set) var lastBump = Date.distantPast
     /// Things that happen silently, like bumping a wall, for the transcript.
     var onEvent: ((String) -> Void)?
     /// Every step taken, tapped or not, for the laptop viewer's trail and the
@@ -615,6 +617,7 @@ final class Explorer: ObservableObject {
     /// shallow angle doesn't repeat.
     private func bump(x: CellKind?, y: CellKind?, pushing delta: CGVector, at p: CGPoint) {
         let now = Date()
+        if x != nil || y != nil { lastBump = now }
         let clear = floor.distanceToBlocking(from: p, within: 0.5) == nil
         let push = [abs(delta.dx), abs(delta.dy)]
         let total = hypot(delta.dx, delta.dy)
