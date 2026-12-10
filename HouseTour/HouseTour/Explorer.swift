@@ -285,23 +285,22 @@ final class Explorer: ObservableObject {
     /// "Where am I", asked by voice: where you are, in three facts. Which room,
     /// how close you are to a wall, and the nearest door. Nothing else: this
     /// gets asked in the middle of walking, so every extra clause is time the
-    /// user is stuck waiting.
-    /// "First floor, Kitchen, tile floor. Wall on your left. Opening to Dining area, turn 90 degrees right, 2 steps."
+    /// user is stuck waiting. The floor surface is a fact about the room, so
+    /// it's left to "describe this room".
+    /// "First floor, Kitchen. Wall on your left. Opening to Dining area, turn 90 degrees right, 2 steps."
     func whereAmI() {
+        speech.request(whereAmIText())
+    }
+
+    func whereAmIText() -> String {
         let p = position
-        guard let room = currentRoom else {
-            speech.request("\(floor.name), outside the house.")
-            return
-        }
-        // The floor rides along here, asked for, instead of as a vibration on
-        // every room entry: "First floor, Kitchen, tile floor."
+        guard let room = currentRoom else { return "\(floor.name), outside the house." }
         let r = floor.rooms[room]
-        let surface = r.floor == .unknown ? "" : ", \(r.floor.rawValue) floor"
-        var parts = ["\(floor.name), \(r.name)\(surface)", wallHint(p, in: r.rect)]
+        var parts = ["\(floor.name), \(r.name)", wallHint(p, in: r.rect)]
         if let i = nearbyDoors(p).first {
             parts.append(doorPhrase(i))
         }
-        speech.request(parts.joined(separator: ". ") + ".")
+        return parts.joined(separator: ". ") + "."
     }
 
     /// Asked aloud: every way out of the room, nearest first, and where each
@@ -886,7 +885,7 @@ final class Explorer: ObservableObject {
 
     /// "Door to Kitchen", "Opening to Dining area", "Front door". Names the side
     /// you're not on.
-    private func doorName(_ door: Door, from here: Int?) -> String {
+    func doorName(_ door: Door, from here: Int?) -> String {
         if let name = door.name { return name }
         let other = door.a == here ? door.b : door.a
         let otherName = other >= 0 ? floor.rooms[other].name : "outside"
@@ -896,7 +895,7 @@ final class Explorer: ObservableObject {
     /// The doors out of the room you're in, nearest first: the closest one, plus
     /// a second if it's within 10 ft. Closets only when there's nothing else.
     /// The front door is left out; it always gets its own sentence.
-    private func nearbyDoors(_ p: CGPoint) -> [Int] {
+    func nearbyDoors(_ p: CGPoint) -> [Int] {
         let here = currentRoom ?? -1
         let doors = floor.doors.indices
             .filter { (floor.doors[$0].a == here || floor.doors[$0].b == here) && !floor.doors[$0].isFront }
@@ -908,14 +907,14 @@ final class Explorer: ObservableObject {
     }
 
     /// Door `i` opens from room `here` into a closet.
-    private func leadsToCloset(_ i: Int, from here: Int) -> Bool {
+    func leadsToCloset(_ i: Int, from here: Int) -> Bool {
         let d = floor.doors[i]
         let other = d.a == here ? d.b : d.a
         return other >= 0 && floor.rooms[other].isCloset
     }
 
     /// "Wall on your left", turned to the way you're facing.
-    private func wallHint(_ p: CGPoint, in r: CGRect) -> String {
+    func wallHint(_ p: CGPoint, in r: CGRect) -> String {
         let walls = [
             CGPoint(x: p.x, y: r.minY), CGPoint(x: p.x, y: r.maxY),
             CGPoint(x: r.minX, y: p.y), CGPoint(x: r.maxX, y: p.y),

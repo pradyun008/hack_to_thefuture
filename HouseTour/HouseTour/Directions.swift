@@ -329,7 +329,7 @@ enum Directions {
 
     /// Feet to the first thing that blocks walking, straight out at `angle`.
     /// Nil past 60 ft.
-    private static func distanceToWall(_ e: Explorer, facing angle: Double) -> Double? {
+    static func distanceToWall(_ e: Explorer, facing angle: Double) -> Double? {
         let dx = sin(angle), dy = -cos(angle)
         var d = 0.25
         while d <= 60 {
