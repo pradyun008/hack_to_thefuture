@@ -51,18 +51,22 @@ final class Haptics {
     /// it is comes from speech, not from a different vibration, because a
     /// dozen near-identical buzzes were more to learn than they told you.
 
-    /// Hard, crisp knock: anything you can't walk through. Wall, window, porch
-    /// screen, railing, and the edge of a drop all feel the same. The only
-    /// full-strength, full-sharpness hit, so it can't be mistaken for a step.
-    func wall() { play([tap(0, 1.0, 1.0)]) }
+    /// Hard knock that runs on into a short rumble: anything you can't walk
+    /// through. Wall, window, porch screen, railing, and the edge of a drop all
+    /// feel the same. A lone tap, however crisp, read as one more step; the
+    /// rumble is the only continuous vibration in the set, so it can't. It
+    /// repeats while you push, which feels like a buzzing stop, not a pace.
+    func wall() { play([tap(0, 1.0, 1.0), buzz(0.01, 0.14, 1.0, 0.8, release: 0.04)]) }
 
     func blocked(_ kind: CellKind) {
         if kind != .open { wall() }
     }
 
-    /// Two quick light taps: a way through. Every door, opening, and the
-    /// front door (which also chimes).
-    func doorway() { play([tap(0, 0.55, 0.6), tap(0.09, 0.55, 0.6)]) }
+    /// Two strong taps, da-dum: a way through. Every door, opening, and the
+    /// front door (which also chimes). Stronger than a step and spaced wide
+    /// enough to count as two; at 0.55 and 90 ms apart it was fainter than
+    /// the steps around it and only noticed by watching the map.
+    func doorway() { play([tap(0, 0.95, 0.7), tap(0.16, 0.95, 0.7)]) }
 
     /// One step taken: a single firm, dull tap, the same in every room, so
     /// counting taps counts steps ("4 steps" is four of these). Dull (low
@@ -112,6 +116,15 @@ final class Haptics {
             CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
             CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness),
         ], relativeTime: time)
+    }
+
+    private func buzz(_ time: Double, _ duration: Double, _ intensity: Float, _ sharpness: Float,
+                      release: Float = 0) -> CHHapticEvent {
+        CHHapticEvent(eventType: .hapticContinuous, parameters: [
+            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
+            CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness),
+            CHHapticEventParameter(parameterID: .releaseTime, value: release),
+        ], relativeTime: time, duration: duration)
     }
 
     private func play(name: String = #function, _ events: [CHHapticEvent]) {
