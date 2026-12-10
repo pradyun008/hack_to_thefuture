@@ -49,6 +49,8 @@ final class AppModel: ObservableObject {
     private var houseBag = Set<AnyCancellable>()   // subscriptions to the current explorer
 
     init() {
+        // The meaning labeller's example sentences, ready before the first question.
+        DispatchQueue.global(qos: .utility).async { MeaningLabeller.prepare() }
         let demo = DemoHouse.current
         let house = House.bundled(demo)
         let audio = SpatialAudio(frontDoor: house.frontDoor.point)
@@ -361,6 +363,7 @@ final class AppModel: ObservableObject {
             return
         }
         speech.hold()
+        ModelLabeller.prewarm()
         guard listener.start(hints: KeywordLabeller.hints(for: house)) else {
             speech.resume { speech.say("The microphone isn't available right now.", interrupt: true) }
             return
@@ -405,10 +408,22 @@ final class AppModel: ObservableObject {
     private static let permissionHelp =
         "To ask questions, turn on Microphone and Speech Recognition for House Tour in the Settings app."
 
+    /// Labels what was heard by meaning (the on-device model settles close
+    /// calls), then hands it to the assistant. Open questions about the house
+    /// are answered by the model from the house's facts, or get "I don't know".
     private func answer(_ heard: String) {
-        let intent = KeywordLabeller.label(heard, in: house)
-        log(heard.isEmpty ? "Asked, but nothing was heard" : "Asked \"\(heard)\" (\(understood(intent)))")
-        assistant.handle(intent, heard: heard)
+        let house = house, assistant = assistant!
+        Task { @MainActor [weak self] in
+            let intent = await Understanding.label(heard, in: house)
+            guard let self, self.house === house else { return }
+            self.log(heard.isEmpty ? "Asked, but nothing was heard" : "Asked \"\(heard)\" (\(self.understood(intent)))")
+            if intent.action == .houseQuestion,
+               let reply = await ModelLabeller.answer(heard, facts: HouseFacts.factSheet(house)) {
+                self.speech.request(reply)
+                return
+            }
+            assistant.handle(intent, heard: heard)
+        }
     }
 
     /// How a question was taken, for the transcript: "goTo: take me to the kitchen".

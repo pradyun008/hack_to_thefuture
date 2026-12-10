@@ -1,6 +1,6 @@
 # Voice assistant: what it should understand (draft)
 
-Status: in discussion. Nothing built yet.
+Status: built on the voice-assistant branch (plan: docs/superpowers/plans/2026-12-10-voice-assistant.md).
 
 ## Approach (decided)
 - Apple's on-device model (Foundation Models) only works out **what you want**:
@@ -14,6 +14,22 @@ Status: in discussion. Nothing built yet.
   list of many alternate phrasings per action checks they land right.
 - Phones without Apple's model (needs iOS 26 and an Apple Intelligence iPhone)
   keep today's keyword matching.
+
+## How understanding works (changed while building, 2026-12-10)
+Apple's on-device model alone labelled only about 67% of 153 test phrasings
+right, at about 2 s each: 43 actions is too many choices for it. What works:
+1. **Meaning matching** (Apple's NaturalLanguage sentence embedding): what was
+   heard, with room names swapped for "room", is matched to the nearest of a
+   bank of example sentences. Every iPhone on iOS 17, offline, ~3 ms.
+2. **The on-device model settles close calls**: when the two nearest actions
+   are close, it picks among the 4 nearest. Only on phones that have it.
+3. **The app picks out rooms, side, kind and thing** from the words; the model
+   never names rooms.
+4. **Keywords** only if the sentence embedding isn't available.
+5. Open questions about the house: the model answers from the fact sheet.
+
+Measured on this Mac: 95% of the 153 tuned phrasings and 81% of 64 fresh ones
+the bank was never tuned on. Median 3 ms; close calls about 0.5 s.
 
 ## The grid
 Two ideas from orientation & mobility:

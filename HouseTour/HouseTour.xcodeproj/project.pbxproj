@@ -17,6 +17,8 @@
 		3BC2F77B0FFEB91E22CC442A /* House.swift in Sources */ = {isa = PBXBuildFile; fileRef = A143EF70857C37D6A5F629D4 /* House.swift */; };
 		4AD85D9CDA27E35F1B5D4002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28BC15A9016F922AA9E46FE4 /* ContentView.swift */; };
 		70A0F94CF6451F1622DB582F /* Guide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FDB628A5EBA795A694B2C8D /* Guide.swift */; };
+		98C2D6888D7EA2012CE44637 /* ModelLabeller.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10554E2FB03BB84187E2610 /* ModelLabeller.swift */; };
+		957BB3E2446BFFE967F5A112 /* MeaningLabeller.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1AB18A0B7CE256A5AF911CE /* MeaningLabeller.swift */; };
 		9F24882B6F32C27C62BA4EA2 /* KeywordLabeller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04BAAC8AE86BDD54D1FE8615 /* KeywordLabeller.swift */; };
 		06F99FFCCE9E88261F27C6AA /* Assistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D3813AA259E65F6D997C04 /* Assistant.swift */; };
 		06A3192267A87EF50A6DACB5 /* HouseFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F3FC42260AF86C10481B943 /* HouseFacts.swift */; };
@@ -45,6 +47,8 @@
 		49CB4E56443B0BEB9A1717BD /* Explorer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Explorer.swift; sourceTree = "<group>"; };
 		4B20375CA36C0D0053B83EB8 /* house.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = house.json; sourceTree = "<group>"; };
 		4FDB628A5EBA795A694B2C8D /* Guide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guide.swift; sourceTree = "<group>"; };
+		C10554E2FB03BB84187E2610 /* ModelLabeller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelLabeller.swift; sourceTree = "<group>"; };
+		F1AB18A0B7CE256A5AF911CE /* MeaningLabeller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeaningLabeller.swift; sourceTree = "<group>"; };
 		04BAAC8AE86BDD54D1FE8615 /* KeywordLabeller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeywordLabeller.swift; sourceTree = "<group>"; };
 		68D3813AA259E65F6D997C04 /* Assistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Assistant.swift; sourceTree = "<group>"; };
 		1F3FC42260AF86C10481B943 /* HouseFacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseFacts.swift; sourceTree = "<group>"; };
@@ -90,6 +94,8 @@
 				49CB4E56443B0BEB9A1717BD /* Explorer.swift */,
 				5AC1D059626107BBBAD52F7E /* FloorMapView.swift */,
 				4FDB628A5EBA795A694B2C8D /* Guide.swift */,
+				C10554E2FB03BB84187E2610 /* ModelLabeller.swift */,
+				F1AB18A0B7CE256A5AF911CE /* MeaningLabeller.swift */,
 				04BAAC8AE86BDD54D1FE8615 /* KeywordLabeller.swift */,
 				68D3813AA259E65F6D997C04 /* Assistant.swift */,
 				1F3FC42260AF86C10481B943 /* HouseFacts.swift */,
@@ -203,6 +209,8 @@
 				072A2B88A68063F8FA4C4C00 /* Explorer.swift in Sources */,
 				9C1D26E6A10778797E2EDC4F /* FloorMapView.swift in Sources */,
 				70A0F94CF6451F1622DB582F /* Guide.swift in Sources */,
+				98C2D6888D7EA2012CE44637 /* ModelLabeller.swift in Sources */,
+				957BB3E2446BFFE967F5A112 /* MeaningLabeller.swift in Sources */,
 				9F24882B6F32C27C62BA4EA2 /* KeywordLabeller.swift in Sources */,
 				06F99FFCCE9E88261F27C6AA /* Assistant.swift in Sources */,
 				06A3192267A87EF50A6DACB5 /* HouseFacts.swift in Sources */,
@@ -233,6 +241,10 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = HouseTour/Info.plist;
+				OTHER_LDFLAGS = (
+					"-weak_framework",
+					FoundationModels,
+				);
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -249,6 +261,10 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = HouseTour/Info.plist;
+				OTHER_LDFLAGS = (
+					"-weak_framework",
+					FoundationModels,
+				);
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

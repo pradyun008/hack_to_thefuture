@@ -39,17 +39,6 @@ final class Assistant {
     private var house: House { explorer.house }
     private var here: RoomRef? { explorer.currentRoom.map { RoomRef(floor: explorer.floorIndex, index: $0) } }
 
-    /// What the labeller is told, one fact a line.
-    var context: String {
-        var lines: [String] = []
-        lines.append("In: " + (here.map(name) ?? "outside the house"))
-        if let destination { lines.append("Heading to: \(name(destination))" + (guide.running ? "" : " (paused)")) }
-        if let arrivedIn, destination == nil { lines.append("Just arrived in: \(name(arrivedIn))") }
-        if let lastMentioned { lines.append("Last room mentioned: \(name(lastMentioned))") }
-        if let pending { lines.append("Waiting for: which room (\(pending.options.map(name).joined(separator: ", ")))") }
-        return lines.joined(separator: "\n")
-    }
-
     /// `heard` is the words themselves: an answer to "Which bedroom?" is
     /// taken from them before the label, which may not know it was a choice.
     func handle(_ intent: Intent, heard: String) {

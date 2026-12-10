@@ -36,6 +36,9 @@ func roomsResolve() throws {
     check(Rooms.find("here", in: h, from: 0, at: at) == .here, "here")
     check(Rooms.find("this room", in: h, from: 0, at: at) == .here, "this room")
     check(Rooms.find("the moon", in: h, from: 0, at: at) == .none, "no room")
+    check(roomNames(Rooms.find("is the laundry upstairs", in: h, from: 0, at: at), h) == ["Laundry room"], "a name's first word")
+    check(Set(roomNames(Rooms.find("the dining room", in: h, from: 0, at: at), h)) == ["Formal dining room", "Dining area"],
+          "a shared word is a choice")
     // Choosing after "Which bedroom?"
     let beds = ["Bedroom 2", "Primary bedroom", "Bedroom 3", "Bedroom 4"].map { ref(h, $0, floor: 1) }
     let e = walker(h, at: h.floors[1].target(ofRoom: beds[2].index), floor: 1)
@@ -233,6 +236,44 @@ func keywordsLabel() throws {
     print("PASS: keywords label")
 }
 
+func meaningLabels() throws {
+    let h = try load("house")
+    let going = ["take", "go", "get", "bring", "lead", "walk", "head", "guide", "navigate", "steer", "visit"]
+    for (title, set, floor) in [("tuned", phrasings, 0.9), ("held out", heldOut, 0.75)] {
+        var right = 0
+        for (heard, want, _) in set {
+            let got = MeaningLabeller.label(heard, in: h)
+            check(got != nil, "sentence embedding unavailable")
+            if got!.intent.action == want { right += 1 }
+            if got!.intent.action == .goTo {
+                let words = Set(Rooms.normalize(heard).split(separator: " ").map(String.init))
+                check(!words.isDisjoint(with: going), "\"\(heard)\" guides without a verb of going")
+            }
+            let top = got!.candidates.first
+            check(got!.candidates.count == 4 && (top == got!.intent.action || (top == .goTo && got!.intent.action == .mention)),
+                  "four candidates, best first")
+        }
+        let share = Double(right) / Double(set.count)
+        print(String(format: "  meaning labels, %@: %d of %d", title, right, set.count))
+        check(share >= floor, "\(title) phrasings under \(Int(floor * 100))%")
+    }
+    // The app picks the rooms, side, kind and thing out of the words.
+    let route = MeaningLabeller.intent(.routeBetween, for: "how do you get from the kitchen to the garage", in: h)
+    check(route.room == "Garage" && route.otherRoom == "Kitchen", "route rooms: \(route)")
+    let apart = MeaningLabeller.intent(.distanceBetween, for: "how far is the garage from the kitchen", in: h)
+    check(apart.room == "Garage" && apart.otherRoom == "Kitchen", "distance rooms: \(apart)")
+    check(MeaningLabeller.intent(.oneSide, for: "what's behind me", in: h).detail == "behind", "side")
+    check(MeaningLabeller.intent(.roomCount, for: "how many bathrooms are there", in: h).detail == "bathroom", "kind")
+    check(MeaningLabeller.intent(.everything, for: "which way are the bedrooms", in: h).detail == "bedroom", "everything kind")
+    check(MeaningLabeller.intent(.feature, for: "is there a piano", in: h).detail == "piano", "thing")
+    check(MeaningLabeller.intent(.feature, for: "is there a kitchen island", in: h).detail == "kitchen island", "thing")
+    check(MeaningLabeller.intent(.floors, for: "what's upstairs", in: h).detail == "upstairs", "floors")
+    check(MeaningLabeller.intent(.goTo, for: "kitchen please", in: h).action == .mention, "no verb, no guide")
+    let w = try load("waterville")
+    say(HouseFacts.feature("island", w), "The kitchen island is in the Kitchen.")
+    print("PASS: meaning labels")
+}
+
 @main struct VoiceRegression {
     static func main() throws {
         try roomsResolve()
@@ -240,5 +281,6 @@ func keywordsLabel() throws {
         try houseFacts()
         try assistantRemembers()
         try keywordsLabel()
+        try meaningLabels()
     }
 }

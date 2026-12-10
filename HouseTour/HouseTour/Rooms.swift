@@ -33,7 +33,7 @@ enum Rooms {
     /// The room in `words`. A full name wins ("bedroom 2"), the longest
     /// first, so "bedroom 2 closet" isn't taken for "bedroom 2". Then a kind
     /// ("bathroom"), then "here", then a room's last word on its own
-    /// ("porch"). Rooms that share a name, like each floor's stairs, are one
+    /// ("porch"), then any other word of a name ("laundry", "dining"). Rooms that share a name, like each floor's stairs, are one
     /// place: the nearest, this floor first.
     static func find(_ words: String, in house: House, from floor: Int, at p: CGPoint) -> RoomMatch {
         let text = " " + normalize(words) + " "
@@ -41,18 +41,42 @@ enum Rooms {
         let named = all.filter { text.contains(" " + normalize($0.room.name) + " ") }
             .max { normalize($0.room.name).count < normalize($1.room.name).count }
         if let named { return pick(all.filter { $0.room.name == named.room.name }, kind: named.room.name, floor, p) }
-        let said = Set(text.split(separator: " ").map(String.init))
+        let spoken = text.split(separator: " ").map(String.init)
+        let said = Set(spoken)
         for kind in kinds where !kind.words.isDisjoint(with: said) {
+            // "Is the laundry upstairs" is about the laundry: up and down
+            // mean the stairs only when no other room is named.
+            if kind.ask == "stairs", kind.words.intersection(said).isSubset(of: ["upstairs", "downstairs"]) {
+                let other = byWord(spoken, all, floor, p)
+                if other != .none { return other }
+            }
             let m = pick(all.filter { kind.fits($0.room) }, kind: kind.ask, floor, p)
             if m != .none { return m }
         }
         if herePhrases.contains(where: { text.contains(" " + $0 + " ") }) { return .here }
+        return byWord(spoken, all, floor, p)
+    }
+
+    /// A room's last word on its own ("porch"), then any other word of a name
+    /// that only names rooms ("laundry", "dining").
+    private static func byWord(_ spoken: [String], _ all: [(floor: Int, index: Int, room: Room)], _ floor: Int,
+                               _ p: CGPoint) -> RoomMatch {
+        let said = Set(spoken)
         let last = all.filter {
             guard let w = normalize($0.room.name).split(separator: " ").last.map(String.init) else { return false }
             return w != "room" && w != "area" && said.contains(w)
         }
-        let word = last.first.flatMap { normalize($0.room.name).split(separator: " ").last.map(String.init) } ?? ""
-        return pick(last, kind: word, floor, p)
+        if !last.isEmpty {
+            let word = normalize(last[0].room.name).split(separator: " ").last.map(String.init) ?? ""
+            return pick(last, kind: word, floor, p)
+        }
+        // Any other word of a name that only names rooms: "laundry", "dining".
+        let common: Set<String> = ["room", "area", "the", "small", "primary", "upstairs", "half", "under", "to"]
+        for word in spoken where !common.contains(word) && Int(word) == nil {
+            let fits = all.filter { normalize($0.room.name).split(separator: " ").contains { $0 == word } }
+            if !fits.isEmpty { return pick(fits, kind: word, floor, p) }
+        }
+        return .none
     }
 
     /// The answer to "Which bedroom?": a name among the options, then an
