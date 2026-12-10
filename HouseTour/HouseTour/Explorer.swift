@@ -64,7 +64,6 @@ final class Explorer: ObservableObject {
     private var wallWarningArmed = true
 
     static let stride = 2.5          // ft per virtual footstep
-    static let warningZone = 1.5     // ft from a wall where the hum starts
     static let doorReach = 1.0       // ft from a door's opening that counts as "at the door"
     static let doorRearm = 2.0       // ft away before the same door is announced again
     static let repeatQuiet = 8.0     // s before a room or door you keep crossing is named again
@@ -268,7 +267,6 @@ final class Explorer: ObservableObject {
         scheduleAhead()
         timer?.invalidate()
         timer = nil
-        haptics.proximity(0)
         updateBeacon()
         audio.setWind(false)
         onUpdate?()
@@ -716,7 +714,6 @@ final class Explorer: ObservableObject {
         // Closet doors can sit side by side; only the nearest one speaks.
         guard let arrived else { return }
         let door = floor.doors[arrived.index]
-        haptics.doorway()
         if door.isFront { audio.chime() }
         if !crossedRecently("door \(arrived.index)"), Setting.speakDoors.isOn, !speech.isNarrating {
             speech.say(doorName(door, from: lastLabel ?? currentRoom))
@@ -823,11 +820,6 @@ final class Explorer: ObservableObject {
 
     private func updateProximity(_ p: CGPoint) {
         checkWallWarning(p)
-        guard touching, Setting.wallHum.isOn,
-              let d = floor.distanceToBlocking(from: p, within: Self.warningZone) else {
-            return haptics.proximity(0)
-        }
-        haptics.proximity(Float(0.12 + 0.55 * (1 - d / Self.warningZone)))
     }
 
     /// The beacon plays while touching, if it's switched on.

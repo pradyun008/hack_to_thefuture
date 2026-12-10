@@ -483,7 +483,6 @@ final class AppModel: ObservableObject {
         tutorialTask = nil
         tutorialRunning = false
         speech.stop()
-        haptics.proximity(0)
     }
 }
 
