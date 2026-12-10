@@ -448,7 +448,9 @@ final class AppModel: ObservableObject {
                       guard let self, self.tourRunning else { return false }
                       self.toggleTour()
                       return true
-                  })
+                  },
+                  tourRunning: { [weak self] in self?.tourRunning ?? false },
+                  tourNext: { [weak self] in self?.tour.repeatGuidance() })
     }
 
     /// `then` runs when the tutorial ends, whether it finished or was stopped,

@@ -34,7 +34,7 @@ enum MeaningLabeller {
         let words = norm.split(separator: " ").map(String.init)
         switch action {
         case .goTo where Set(words).isDisjoint(with: goingWords):
-            return Intent(action: .mention, room: norm)
+            return Intent(action: .mention, room: roomWords(norm, house))
         case .routeBetween, .distanceBetween:
             let named = roomsNamed(in: norm, house)
             guard named.count > 1 else { return Intent(action: action, room: named.first?.name ?? norm) }
@@ -49,16 +49,25 @@ enum MeaningLabeller {
                 : !Set(words).isDisjoint(with: ["behind", "back"]) ? "behind" : "ahead"
             return Intent(action: action, detail: side)
         case .roomCount, .everything:
-            return Intent(action: action, room: norm, detail: kind(in: words))
+            return Intent(action: action, room: roomWords(norm, house), detail: kind(in: words))
         case .floors:
-            let way = words.contains { $0.hasPrefix("up") } || words.contains("second") ? "upstairs"
-                : words.contains { $0.hasPrefix("down") } || words.contains("first") ? "downstairs" : nil
-            return Intent(action: action, detail: way)
+            // The words themselves: a floor named outright ("the first floor") or up or down from here.
+            return Intent(action: action, detail: norm)
+        case .roomFloor:
+            // "Is it upstairs" asks about a room, not the stairs.
+            let asked = words.filter { $0 != "upstairs" && $0 != "downstairs" }.joined(separator: " ")
+            return Intent(action: action, room: roomWords(asked, house))
         case .feature:
             return Intent(action: action, detail: thing(in: heard))
         default:
-            return Intent(action: action, room: norm)
+            return Intent(action: action, room: roomWords(norm, house))
         }
+    }
+
+    /// The words, when they name a room (or "here"); nil when they don't, so
+    /// "how big is it" means the room you're in or the one just talked about.
+    private static func roomWords(_ text: String, _ house: House) -> String? {
+        Rooms.find(text, in: house, from: 0, at: .zero) == .none ? nil : text
     }
 
     static let goingWords: Set<String> = ["take", "go", "get", "bring", "lead", "walk", "head", "guide", "navigate",

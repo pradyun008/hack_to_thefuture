@@ -12,6 +12,9 @@ final class Assistant {
     private let startTour: () -> Void
     /// Stops the tour if it's running; says whether it was.
     private let stopTour: () -> Bool
+    /// Whether the tour is running, and the way to its next stop.
+    private let tourRunning: () -> Bool
+    private let tourNext: () -> Void
 
     /// Kept through "stop", so "keep going" works; cleared on arriving.
     private(set) var destination: RoomRef?
@@ -24,12 +27,15 @@ final class Assistant {
     private(set) var pending: (intent: Intent, options: [RoomRef])?
 
     init(explorer: Explorer, guide: Guide, speech: Speaker, startTour: @escaping () -> Void,
-         stopTour: @escaping () -> Bool) {
+         stopTour: @escaping () -> Bool, tourRunning: @escaping () -> Bool = { false },
+         tourNext: @escaping () -> Void = {}) {
         self.explorer = explorer
         self.guide = guide
         self.speech = speech
         self.startTour = startTour
         self.stopTour = stopTour
+        self.tourRunning = tourRunning
+        self.tourNext = tourNext
         guide.onArrive = { [weak self] room in
             self?.destination = nil
             self?.arrivedIn = room
@@ -57,6 +63,11 @@ final class Assistant {
     private func run(_ intent: Intent, room chosen: RoomRef?) {
         let room = { (fallback: RoomRef?, ask: String) -> RoomRef? in
             chosen ?? self.resolve(intent.room, for: intent, fallback: fallback, ask: ask)
+        }
+        // During the tour, questions about the trip are about the tour.
+        if tourRunning(), !guide.running,
+           [.nextStep, .resume, .howMuchFurther, .whereGoing, .onTrack].contains(intent.action) {
+            return tourNext()
         }
         switch intent.action {
         // Route, about me
@@ -150,7 +161,9 @@ final class Assistant {
             guard let thing = intent.detail, !thing.isEmpty else { return dontKnow() }
             tell(HouseFacts.feature(thing, house))
         // Other
-        case .tour: startTour()
+        case .tour:
+            destination = nil
+            startTour()
         case .listRooms: tell(Directions.listRooms(explorer))
         case .houseQuestion, .unknown: dontKnow()
         }
@@ -191,12 +204,20 @@ final class Assistant {
             guard let here else { say(Self.outside); return nil }
             return remember(here)
         case let .several(kind, options):
+            // "Am I in the bedroom", "is that a bathroom": the room you're in answers it.
+            if let here, [.amIIn, .roomType].contains(intent.action) {
+                if options.contains(here) || intent.action == .roomType { return remember(here) }
+                say("No, you're in the \(name(here)).")
+                return nil
+            }
             pending = (intent, options)
             let names = options.map(name)
             say("Which \(kind)? " + names.dropLast().joined(separator: ", ") + ", or " + names.last! + "?")
             return nil
         case .none:
-            if let fallback, intent.action == .goTo { return remember(fallback) }
+            // "How big is it", "describe the room": no room named, so the one
+            // you're in or the one just talked about.
+            if let fallback { return remember(fallback) }
             say(ask)
             return nil
         }

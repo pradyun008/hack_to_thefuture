@@ -28,6 +28,18 @@ enum Rooms {
         ("hall", ["hall", "hallway"], { $0.name.lowercased().contains("hall") && $0.kind != "bath" }),
     ]
 
+    /// Words too common to name a room on their own.
+    private static let stopWords: Set<String> = [
+        "the", "and", "for", "with", "from", "into", "onto", "out", "off", "over", "under", "near", "next", "there",
+        "here", "this", "that", "these", "those", "what", "whats", "where", "wheres", "which", "how", "who", "why",
+        "when", "tell", "show", "say", "said", "is", "are", "was", "its", "can", "could", "would", "should", "will",
+        "you", "your", "me", "my", "mine", "him", "her", "our", "they", "them", "take", "go", "going", "get", "bring",
+        "lead", "walk", "head", "guide", "navigate", "steer", "visit", "please", "room", "rooms", "area", "small",
+        "primary", "upstairs", "downstairs", "half", "full", "big", "little", "main", "front", "back", "side", "up",
+        "down", "all", "any", "some", "one", "two", "now", "then", "like", "much", "many", "far", "way", "again",
+        "have", "has", "had", "does", "did", "not", "but", "about", "around", "left", "right", "ahead", "behind",
+    ]
+
     private static let herePhrases = ["here", "this room", "this place", "current room", "room im in", "where i am"]
 
     /// The room in `words`. A full name wins ("bedroom 2"), the longest
@@ -43,6 +55,11 @@ enum Rooms {
         if let named { return pick(all.filter { $0.room.name == named.room.name }, kind: named.room.name, floor, p) }
         let spoken = text.split(separator: " ").map(String.init)
         let said = Set(spoken)
+        // "This bedroom", "this bathroom": the one you're in.
+        let thisKind = spoken.indices.dropLast().contains { i in
+            spoken[i] == "this" && kinds.contains { $0.words.contains(spoken[i + 1]) }
+        }
+        if thisKind { return .here }
         for kind in kinds where !kind.words.isDisjoint(with: said) {
             // "Is the laundry upstairs" is about the laundry: up and down
             // mean the stairs only when no other room is named.
@@ -71,8 +88,8 @@ enum Rooms {
             return pick(last, kind: word, floor, p)
         }
         // Any other word of a name that only names rooms: "laundry", "dining".
-        let common: Set<String> = ["room", "area", "the", "small", "primary", "upstairs", "half", "under", "to"]
-        for word in spoken where !common.contains(word) && Int(word) == nil {
+        // Everyday words are left out, so "walk me there" isn't the Walk-in closet.
+        for word in spoken where word.count >= 3 && !stopWords.contains(word) && Int(word) == nil {
             let fits = all.filter { normalize($0.room.name).split(separator: " ").contains { $0 == word } }
             if !fits.isEmpty { return pick(fits, kind: word, floor, p) }
         }
@@ -89,6 +106,14 @@ enum Rooms {
             return byName
         }
         let said = text.split(separator: " ").map(String.init)
+        // Past a name, only a reply that is nothing but a choice: "the second
+        // one", "the closest bedroom". "Where's the nearest door" is a question.
+        let optionWords = Set(options.flatMap { name($0).split(separator: " ").map(String.init) })
+        let choiceWords: Set<String> = ["the", "one", "please", "uh", "um", "ok", "okay", "that", "i", "guess", "mean",
+                                        "want", "first", "1st", "second", "2nd", "third", "3rd", "fourth", "4th", "fifth",
+                                        "5th", "last", "closest", "nearest", "closer", "nearer", "number", "1", "2", "3",
+                                        "4", "5", "bedroom", "bedrooms", "bathroom", "closet", "hall", "room", "s"]
+        guard said.allSatisfy({ choiceWords.contains($0) || optionWords.contains($0) }) else { return nil }
         let orders: [(Set<String>, Int)] = [(["first", "1st"], 0), (["second", "2nd"], 1), (["third", "3rd"], 2),
                                             (["fourth", "4th"], 3), (["fifth", "5th"], 4)]
         for (words, i) in orders where said.contains(where: words.contains) {

@@ -172,10 +172,19 @@ enum HouseFacts {
     static func aboutHouse(_ h: House) -> String { "\(h.address). \(h.summary)" }
 
     /// "2 floors: First floor and Second floor." With "upstairs" or
-    /// "downstairs", the rooms there.
+    /// "downstairs", or a floor named ("the first floor"), the rooms there.
     static func floors(_ h: House, detail: String?, from floor: Int) -> String {
         let d = detail.map(Rooms.normalize) ?? ""
-        let other = d.contains("up") ? floor + 1 : d.contains("down") ? floor - 1 : nil
+        let words = d.split(separator: " ").map(String.init)
+        let named: [(Set<String>, Int)] = [(["first", "1st", "ground", "main"], 0), (["second", "2nd"], 1), (["third", "3rd"], 2)]
+        if !Set(words).isDisjoint(with: ["floor", "level", "storey", "story"]),
+           let f = named.first(where: { !$0.0.isDisjoint(with: words) })?.1 {
+            guard h.floors.indices.contains(f) else { return "There's no \(words.first { w in named.contains { $0.0.contains(w) } } ?? "such") floor." }
+            let names = h.floors[f].rooms.filter { !$0.isCloset && !$0.isStairs }.map(\.name)
+            return "\(h.floors[f].name): \(Answers.list(names))."
+        }
+        let other = words.contains(where: { $0.hasPrefix("up") }) ? floor + 1
+            : words.contains(where: { $0.hasPrefix("down") }) ? floor - 1 : nil
         guard let other else { return "\(count(h.floors.count, "floor")): \(Answers.list(h.floors.map(\.name)))." }
         let word = other > floor ? "Upstairs" : "Downstairs"
         guard h.floors.indices.contains(other) else { return "There's no \(word.lowercased())." }

@@ -267,11 +267,80 @@ func meaningLabels() throws {
     check(MeaningLabeller.intent(.everything, for: "which way are the bedrooms", in: h).detail == "bedroom", "everything kind")
     check(MeaningLabeller.intent(.feature, for: "is there a piano", in: h).detail == "piano", "thing")
     check(MeaningLabeller.intent(.feature, for: "is there a kitchen island", in: h).detail == "kitchen island", "thing")
-    check(MeaningLabeller.intent(.floors, for: "what's upstairs", in: h).detail == "upstairs", "floors")
     check(MeaningLabeller.intent(.goTo, for: "kitchen please", in: h).action == .mention, "no verb, no guide")
     let w = try load("waterville")
     say(HouseFacts.feature("island", w), "The kitchen island is in the Kitchen.")
     print("PASS: meaning labels")
+}
+
+/// Review findings: each was a wrong answer a user would hear.
+func reviewFixes() throws {
+    let h = try load("house"), w = try load("waterville")
+    let speech = Speaker()
+    let e = Explorer(house: h, haptics: Haptics(), audio: SpatialAudio(), speech: speech, onRail: false)
+    e.faceHead(0)
+    let put = { (name: String, f: Int) in e.teleport(to: h.floors[f].target(ofRoom: ref(h, name, floor: f).index), floor: f, heading: 0) }
+    put("Family room", 0)
+    let guide = Guide(explorer: e, speech: speech, haptics: Haptics(), audio: SpatialAudio())
+    var touring = false, nexts = 0
+    let a = Assistant(explorer: e, guide: guide, speech: speech, startTour: { touring = true },
+                      stopTour: { let was = touring; touring = false; return was },
+                      tourRunning: { touring }, tourNext: { nexts += 1 })
+    let last = { speech.said.last ?? "" }
+    let ask = { (said: String, action: Action) in a.handle(MeaningLabeller.intent(action, for: said, in: h), heard: said) }
+
+    // 1. A question after "Which bedroom?" isn't a choice.
+    for (said, action) in [("where's the nearest door", Action.nearestDoor), ("what's on the first floor", .floors),
+                           ("what was the last thing you said", .unknown)] {
+        ask("take me to the bedroom", .goTo)
+        has(last(), "Which bedroom?")
+        ask(said, action)
+        check(!guide.running && a.destination == nil, "\"\(said)\" was taken as a choice of bedroom")
+    }
+    ask("take me to the bedroom", .goTo); ask("the closest bedroom", .unknown)
+    check(guide.running, "\"the closest bedroom\" is a choice"); a.handle(Intent(action: .stop), heard: "stop")
+
+    // 2. "It" and "the room" mean the room you're in, or the one just named.
+    put("Kitchen", 0)
+    ask("is it carpeted", .floorSurface); say(last(), "The Kitchen has a tile floor.")
+    ask("how big is it", .roomSize); say(last(), "Kitchen is 14 by 13 feet.")
+    ask("describe the room", .describeRoom); starts(last(), "Kitchen, first floor, ")
+    ask("tell me more", .tellMore); say(last(), HouseFacts.tellMore(ref(h, "Kitchen"), h))
+    ask("what kind of room is this", .roomType); say(last(), "Kitchen: a room.")
+    put("Family room", 0)
+    ask("kitchen please", .mention); ask("how far is it", .howFar); starts(last(), "Kitchen, around ")
+    ask("is it upstairs", .roomFloor); say(last(), "Kitchen is on the first floor.")
+
+    // 3. "This bedroom", and the room you're in, beat a choice.
+    put("Bedroom 3", 1)
+    ask("how big is this bedroom", .roomSize); starts(last(), "Bedroom 3 is ")
+    ask("what's this bedroom like", .describeRoom); starts(last(), "Bedroom 3, second floor")
+    ask("am I in the bedroom", .amIIn); say(last(), "Yes, Bedroom 3.")
+    put("Kitchen", 0)
+    ask("is this the bathroom", .amIIn); starts(last(), "No, you're in the Kitchen.")
+    ask("is that a bathroom", .roomType); say(last(), "Kitchen: a room.")
+    check(a.pending == nil, "nothing should be waiting on a choice")
+
+    // 4. A floor named outright isn't up or down from here.
+    starts(HouseFacts.floors(h, detail: MeaningLabeller.intent(.floors, for: "what's on the first floor", in: h).detail, from: 0), "First floor: ")
+    starts(HouseFacts.floors(h, detail: MeaningLabeller.intent(.floors, for: "what's on the second floor", in: h).detail, from: 1), "Second floor: ")
+    say(HouseFacts.floors(h, detail: MeaningLabeller.intent(.floors, for: "what's upstairs", in: h).detail, from: 0),
+        HouseFacts.floors(h, detail: "upstairs", from: 0))
+
+    // 5. Everyday words in a room's name don't name it.
+    let at = w.floors[0].target(ofRoom: ref(w, "Kitchen").index)
+    for said in ["walk me there", "take me in there", "tell me whats in the room"] {
+        check(Rooms.find(said, in: w, from: 0, at: at) == .none, "\"\(said)\" found a room")
+    }
+
+    // 6. During the tour, "now what" and "keep going" are about the tour.
+    put("Family room", 0)
+    ask("take me to the kitchen", .goTo); a.handle(Intent(action: .stop), heard: "stop")
+    a.handle(Intent(action: .tour), heard: "start the tour")
+    check(touring && a.destination == nil, "the tour replaces the paused trip")
+    ask("now what", .nextStep); ask("keep going", .resume)
+    check(touring && nexts == 2 && !guide.running, "now what and keep going during the tour")
+    print("PASS: review fixes")
 }
 
 @main struct VoiceRegression {
@@ -282,5 +351,6 @@ func meaningLabels() throws {
         try assistantRemembers()
         try keywordsLabel()
         try meaningLabels()
+        try reviewFixes()
     }
 }
