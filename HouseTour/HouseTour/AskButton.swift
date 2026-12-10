@@ -47,7 +47,7 @@ private final class PressView: UIView {
         super.init(frame: frame)
         isAccessibilityElement = true
         accessibilityLabel = "Ask a question"
-        accessibilityHint = "Touch and hold, ask, then let go. " + Question.examples
+        accessibilityHint = "Hold, ask your question, then let go."
         accessibilityTraits = .allowsDirectInteraction
     }
 

@@ -280,6 +280,14 @@ final class AppModel: ObservableObject {
     /// the next person handed the phone in a demo gets the same start.
     func offerStart() {
         choosingStart = true
+        // With VoiceOver on, the welcome is the top line's label instead (see
+        // ContentView). VoiceOver reads it when focus lands there, so it can't
+        // collide with VoiceOver reading the screen, and "tap the top" would be
+        // wrong anyway: VoiceOver users swipe to a choice and double tap.
+        if UIAccessibility.isVoiceOverRunning {
+            UIAccessibility.post(notification: .screenChanged, argument: nil)
+            return
+        }
         speech.say("\(house.address). Tap the top of the screen for the guided tour, the middle to explore on your own, or the bottom to learn the controls.",
                    interrupt: true)
     }
