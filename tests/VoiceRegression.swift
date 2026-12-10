@@ -68,13 +68,13 @@ func standing(_ h: House, in name: String, floor f: Int = 0) -> Explorer {
 func answersAboutMe() throws {
     let h = try load("house"), w = try load("waterville")
     let ew = standing(w, in: "Family room")
-    say(Answers.whereIs(ref(w, "Kitchen"), ew), "Kitchen is on your right, around 8 steps. To walk there: turn 45 degrees right, 1 step.")
+    say(Answers.whereIs(ref(w, "Kitchen"), ew), "Kitchen is on your right, around 8 steps. To walk there: turn to 2 o'clock, 2 steps.")
 
     let e = standing(h, in: "Family room")
     say(Answers.whereIs(ref(h, "Laundry room"), e),
-        "Laundry room is behind you on your left, around 14 steps. To walk there: Kitchen, turn 90 degrees left, 8 steps.")
+        "Laundry room is behind you on your left, around 14 steps. To walk there: Kitchen, turn to 9 o'clock, 8 steps.")
     say(Answers.whereIs(ref(h, "Bedroom 2"), e),
-        "Bedroom 2 is upstairs. The stairs are around 15 steps away. To walk there: Kitchen, turn 90 degrees left, 8 steps.")
+        "Bedroom 2 is upstairs. The stairs are around 15 steps away. To walk there: Kitchen, turn to 9 o'clock, 9 steps.")
     let far = Answers.howFar(ref(h, "Kitchen"), e)
     starts(far, "Kitchen, around "); check(far.hasSuffix(" steps."), "how far: \(far)")
     say(Answers.amIIn(ref(h, "Family room"), e), "Yes, Family room.")

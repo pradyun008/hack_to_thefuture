@@ -287,7 +287,7 @@ final class Explorer: ObservableObject {
     /// gets asked in the middle of walking, so every extra clause is time the
     /// user is stuck waiting. The floor surface is a fact about the room, so
     /// it's left to "describe this room".
-    /// "First floor, Kitchen. Wall on your left. Opening to Dining area, turn 90 degrees right, 2 steps."
+    /// "First floor, Kitchen. Wall on your left. Opening to Dining area, turn to 3 o'clock, 2 steps."
     func whereAmI() {
         speech.request(whereAmIText())
     }
@@ -305,8 +305,8 @@ final class Explorer: ObservableObject {
 
     /// Asked aloud: every way out of the room, nearest first, and where each
     /// goes. Closets aren't ways out, so they're left out unless there's
-    /// nothing else. "Kitchen, 2 ways out. Opening to Dining area, turn 90
-    /// degrees right, 2 steps. Door to Hall, turn 180 degrees, 6 steps."
+    /// nothing else. "Kitchen, 2 ways out. Opening to Dining area, turn to 3
+    /// o'clock, 2 steps. Door to Hall, turn around, 6 steps."
     func waysOut() {
         let p = position
         guard let room = currentRoom else {
@@ -328,13 +328,13 @@ final class Explorer: ObservableObject {
         speech.request("\(name), \(count). " + list.joined(separator: ". ") + ".")
     }
 
-    /// "Opening to Dining area, turn 90 degrees right, 2 steps": door `i`, and
+    /// "Opening to Dining area, turn to 3 o'clock, 2 steps": door `i`, and
     /// the way to it from where you stand.
     func doorPhrase(_ i: Int) -> String {
         "\(doorName(floor.doors[i], from: currentRoom)), \(gridPlace(to: floor.doors[i].point))"
     }
 
-    /// "turn 90 degrees right, 3 steps": the first move of the walk to
+    /// "turn to 3 o'clock, 3 steps": the first move of the walk to
     /// `target`, around walls. A straight line when there's no walk there.
     func gridPlace(to target: CGPoint) -> String {
         Directions.way(to: target, goalRoom: nil, self)?.phrase ?? place(from: position, to: target, heading: heading)
@@ -865,7 +865,7 @@ final class Explorer: ObservableObject {
         return r.entrySentence
     }
 
-    /// "Stairs, turn 90 degrees left, 3 steps, then hold still."
+    /// "Stairs, turn to 9 o'clock, 3 steps, then hold still."
     private func stairsGuide(from p: CGPoint) -> String {
         guard let target = house.stairLanding else { return "Hold still to change floors." }
         guard p.distance(to: target) >= 1.5 else { return "Hold still right here." }

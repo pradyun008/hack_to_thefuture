@@ -207,7 +207,7 @@ final class GuidedTour {
         lastFloor = explorer.floorIndex
     }
 
-    /// "Next, Kitchen. Door, turn 90 degrees left, 3 steps."
+    /// "Next, Kitchen. Door, turn to 9 o'clock, 3 steps."
     /// On the wrong floor, it leads to the stairs instead.
     private func guidance(lead: String = "Next, ") -> String {
         let cp = checkpoints[target]

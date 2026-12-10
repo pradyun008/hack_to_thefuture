@@ -121,15 +121,7 @@ func guideSpeaksAtCorners() throws {
 /// Nil for "right here" or when the line has no move.
 func parseMove(_ text: String) -> (turn: Double, feet: Double)? {
     let t = text.lowercased()
-    var turn: Double
-    if t.contains("straight ahead") {
-        turn = 0
-    } else if let r = t.range(of: #"turn (\d+) degrees( (left|right))?"#, options: .regularExpression) {
-        let words = t[r].split(separator: " ")
-        turn = Double(words[1])! * (words.count > 3 && words[3] == "left" ? -1 : 1)
-    } else {
-        return nil
-    }
+    guard let turn = saidTurn(t) else { return nil }
     if t.contains("half a step") { return (turn, Explorer.stride / 2) }
     guard let r = t.range(of: #"(\d+) steps?"#, options: .regularExpression),
           let n = Double(t[r].split(separator: " ")[0]) else { return nil }
