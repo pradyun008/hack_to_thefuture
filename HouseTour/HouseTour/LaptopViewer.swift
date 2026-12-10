@@ -67,7 +67,8 @@ final class LaptopViewer {
     private var trail: [TrailPoint] = []   // guarded by `lock`
     private var lastSeen = Date.distantPast   // last /state request, guarded by `lock`
     /// The laptop asked for a goal (floor, room), or to clear it (nil). Called on main.
-    var onGoal: ((Int, Int)?) -> Void = { _ in }
+    /// `fresh` is the "Next person" button: start them over at the front door.
+    var onGoal: ((Int, Int)?, Bool) -> Void = { _, _ in }
     /// Served at /transcript. Set before `start`.
     var transcript: Transcript?
 
@@ -188,7 +189,8 @@ final class LaptopViewer {
                 (body, type) = ((try? JSONEncoder().encode(part)) ?? Data(), "application/json")
             case "/goal":
                 let goal = query["floor"].flatMap(Int.init).flatMap { f in query["room"].flatMap(Int.init).map { (f, $0) } }
-                DispatchQueue.main.async { self.onGoal(goal) }
+                let fresh = query["fresh"] == "1"
+                DispatchQueue.main.async { self.onGoal(goal, fresh) }
                 (body, type) = (Data("{}".utf8), "application/json")
             case "/state":
                 self.lock.lock()
@@ -293,7 +295,7 @@ footer{padding:20px 36px 36px;max-width:900px;width:100%;margin:0 auto;text-alig
 <span id="goalrun" hidden><span>Find the <b id="goalname"></b> · <span class="clock" id="goalclock">0:00</span> · <span id="goalsteps">0 steps</span></span>
 <button id="goalstop">Stop</button></span>
 <span id="found" hidden aria-live="polite"><span><b id="foundtitle"></b> · <span class="clock" id="foundstats"></span></span>
-<button id="again" class="go">Next person</button><button id="done">New goal</button></span>
+<button id="again" class="go" title="Same room, starting over at the front door">Next person</button><button id="done">New goal</button></span>
 </div>
 <span id="status" class="off">Connecting</span></header>
 <main class="split">
@@ -505,7 +507,7 @@ $("goalgo").addEventListener("click", () => {
 });
 $("goalstop").addEventListener("click", () => api("/goal?clear=1").catch(() => {}));
 $("done").addEventListener("click", () => api("/goal?clear=1").catch(() => {}));
-$("again").addEventListener("click", () => goal && api(`/goal?floor=${goal.floor}&room=${goal.room}`).catch(() => {}));
+$("again").addEventListener("click", () => goal && api(`/goal?floor=${goal.floor}&room=${goal.room}&fresh=1`).catch(() => {}));
 
 // The transcript only grows, so fetch what's after the last line shown.
 let lastLine = -1;

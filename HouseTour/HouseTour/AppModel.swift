@@ -115,25 +115,33 @@ final class AppModel: ObservableObject {
 
     // MARK: Goal (set from the laptop)
 
-    /// The laptop set a room to find. The walker starts over just inside the
-    /// front door, on a clean trail, and hears the goal. Nil clears it.
-    private func setGoal(_ target: (floor: Int, room: Int)?) {
+    /// The laptop set a room to find, starting from wherever the walker
+    /// stands, on a clean trail. `fresh` (the laptop's "Next person") puts
+    /// them back just inside the front door first, so each new person starts
+    /// the same way. Nil clears the goal.
+    private func setGoal(_ target: (floor: Int, room: Int)?, fresh: Bool) {
         guard let target, house.floors.indices.contains(target.floor),
               house.floors[target.floor].rooms.indices.contains(target.room) else {
             goal = nil
             viewer.update { $0.goal = nil }
             return
         }
+        let name = house.floors[target.floor].rooms[target.room].name
         choosingStart = false
-        rebuild(DemoHouse.current)
+        if fresh {
+            rebuild(DemoHouse.current)
+        } else if explorer.floorIndex == target.floor, explorer.currentRoom == target.room {
+            // Nothing to find. The laptop stays on its picker.
+            speech.say("You're already in the \(name).", interrupt: true)
+            return
+        }
         viewer.clearTrail()
         viewer.walked(to: explorer.position, floor: explorer.floorIndex)
-        let name = house.floors[target.floor].rooms[target.room].name
         goal = LaptopViewer.Goal(name: name, floor: target.floor, room: target.room,
                                  started: Date().timeIntervalSince1970, rooms: [explorer.roomName])
         viewer.update { $0.goal = self.goal }
         log("Goal set from the laptop: find the \(name)", who: "event")
-        speech.say("New goal. Find the \(name). You're just inside the front door.", interrupt: true)
+        speech.say("New goal. Find the \(name)." + (fresh ? " You're just inside the front door." : ""), interrupt: true)
     }
 
     /// Notes each room passed through, and ends the goal on arrival.
@@ -222,7 +230,7 @@ final class AppModel: ObservableObject {
                 $0.saidAt = Date().timeIntervalSince1970
             }
         }
-        viewer.onGoal = { [weak self] target in self?.setGoal(target.map { (floor: $0.0, room: $0.1) }) }
+        viewer.onGoal = { [weak self] target, fresh in self?.setGoal(target.map { (floor: $0.0, room: $0.1) }, fresh: fresh) }
         let sync = { [weak self] in
             let on = Setting.laptopViewer.isOn
             on ? viewer.start() : viewer.stop()
