@@ -99,9 +99,60 @@ func answersAboutMe() throws {
     print("PASS: answers about me")
 }
 
+func houseFacts() throws {
+    let h = try load("house"), w = try load("waterville")
+    let e = standing(h, in: "Family room")
+    say(HouseFacts.route(from: ref(h, "Kitchen"), to: ref(h, "Garage"), e),
+        "From the Kitchen, through the Foyer and Laundry room into the Garage, around 12 steps.")
+    say(HouseFacts.route(from: ref(h, "Screened porch"), to: ref(h, "Laundry room"), e),
+        "From the Screened porch, through the Family room, Dining area, Kitchen and 1 more room into the Laundry room, around 17 steps.")
+    let up = HouseFacts.route(from: ref(h, "Kitchen"), to: ref(h, "Bedroom 2"), e)
+    starts(up, "From the Kitchen, up the stairs to Bedroom 2, around "); check(up.hasSuffix(" steps."), up)
+    say(HouseFacts.distance(from: ref(h, "Kitchen"), to: ref(h, "Garage"), e), "Around 12 steps.")
+    say(HouseFacts.doorsOutside(h), "3 doors outside: Front door in the Foyer, Garage side door in the Garage, Garage door in the Garage.")
+    starts(HouseFacts.stairs(e), "Stairs are off the Foyer.")
+    say(HouseFacts.roomCount("bedroom", h), "4 bedrooms: Bedroom 2, Primary bedroom, Bedroom 3 and Bedroom 4.")
+    say(HouseFacts.roomCount("bathroom", h), "2 full bathrooms and a half bath.")
+    say(HouseFacts.roomFloor(ref(h, "Laundry room"), h), "Laundry room is on the first floor.")
+    say(HouseFacts.connects(ref(h, "Kitchen"), h), "The Kitchen connects to the Formal dining room, Foyer, Storage nook and Dining area.")
+    say(HouseFacts.aboutHouse(h), "2011 O'Donnell Dr, Champaign, IL 61821. 4 bedrooms, 2.5 baths, 2,487 square feet, built 1985.")
+    say(HouseFacts.floors(h, detail: "upstairs", from: 0),
+        "Upstairs: Bedroom 2, Primary bedroom, Primary bath, Hall bath, Upstairs hall, Bedroom 3 and Bedroom 4.")
+    say(HouseFacts.floors(h, detail: nil, from: 0), "2 floors: First floor and Second floor.")
+    say(HouseFacts.windows(ref(h, "Primary bedroom"), h), "Primary bedroom has 3 windows.")
+    say(HouseFacts.windows(ref(h, "Bedroom 2"), h), "Bedroom 2 has 2 windows.")
+    say(HouseFacts.windows(ref(h, "Garage"), h), "Garage has no windows.")
+    say(HouseFacts.describe(ref(h, "Kitchen"), h),
+        "Kitchen, first floor, 14 by 13 feet, tile floor, 1 window, 3 ways out: Formal dining room, Foyer and Dining area.")
+    has(HouseFacts.describe(ref(h, "Family room"), h), "Has a fireplace.")
+    say(HouseFacts.size(ref(h, "Kitchen"), h), "Kitchen is 14 by 13 feet.")
+    say(HouseFacts.surface(ref(h, "Kitchen"), h), "The Kitchen has a tile floor.")
+    say(HouseFacts.tellMore(ref(h, "Foyer"), h), "Foyer, just inside the front door. The stairs up start here.")
+    say(HouseFacts.tellMore(ref(h, "Storage nook"), h), "That's all I know about the Storage nook.")
+    say(HouseFacts.feature("fireplace", h), "The fireplace is in the Family room.")
+    say(HouseFacts.feature("piano", h), "There's no piano on the map.")
+    say(HouseFacts.roomType(ref(h, "Half bath"), h), "Half bath: a bathroom.")
+
+    let ew = standing(w, in: "Family room")
+    say(HouseFacts.doorsOutside(w),
+        "3 doors outside: Sliding door to the backyard in the Breakfast nook, Front door in the Foyer, Garage door in the Garage.")
+    say(HouseFacts.route(from: ref(w, "Kitchen"), to: ref(w, "Garage"), ew),
+        "From the Kitchen, through the Breakfast nook and Laundry room into the Garage, around 9 steps.")
+    starts(HouseFacts.stairs(ew), "Stairs are off the Foyer.")
+    say(HouseFacts.roomCount("bathroom", w), "3 full bathrooms and a half bath.")
+    say(HouseFacts.windows(ref(w, "Half bath"), w), "Half bath has 1 window.")
+    say(HouseFacts.surface(ref(w, "Kitchen"), w), "The Kitchen's floor isn't known.")
+
+    let sheet = HouseFacts.factSheet(h)
+    has(sheet, HouseFacts.aboutHouse(h)); has(sheet, HouseFacts.roomCount("bathroom", h))
+    for plan in h.floors { for r in plan.rooms where !r.isCloset { has(sheet, r.name) } }
+    print("PASS: house facts")
+}
+
 @main struct VoiceRegression {
     static func main() throws {
         try roomsResolve()
         try answersAboutMe()
+        try houseFacts()
     }
 }
