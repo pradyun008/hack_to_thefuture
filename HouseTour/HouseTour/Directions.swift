@@ -90,7 +90,11 @@ enum Directions {
                        feetToRoom: 0, endsIn: nil)
         }
         guard let route = plan.path(from: p, to: target) else { return nil }
-        let corner = bestMove(to: target, from: p, heading: e.heading, into: goalRoom, plan) ?? route.points[1]
+        // The plan checks each move in pieces as it lengthens it; the move said
+        // must also pass the whole-line check, else the one-move pick stands in.
+        let planned = planMoves(to: target, from: p, heading: e.heading, into: goalRoom, plan)?.first
+        let corner = planned.flatMap { plan.isClear(p, $0) ? $0 : nil }
+            ?? bestMove(to: target, from: p, heading: e.heading, into: goalRoom, plan) ?? route.points[1]
         let here = room(at: from, e)
         // The room the move ends in. A spot in a doorway between rooms has none.
         let ends = plan.roomIndex(at: corner)
@@ -103,6 +107,74 @@ enum Directions {
         return Way(text: name.map { "\($0), \(phrase)" } ?? phrase, phrase: phrase, label: name, aim: corner, feet: route.feet,
                    feetToRoom: goalRoom.flatMap { feet(along: route.points, toRoom: $0, on: plan) }, endsIn: endsIn)
     }
+
+    /// The whole series of moves to the goal, each one sayable (a turn in 45
+    /// degree steps from the way you face, then half a step or 1 to 12 whole
+    /// steps) with a clear walk: the series that's cheapest to follow, counting
+    /// feet walked, `movePenalty` per move (`shortPenalty` more for a step or
+    /// less) and `turnPenalty` per 45 degrees turned. The goal is settling in `room` (see `settles`) or, without a
+    /// room, ending within 1.5 ft of `target` with a clear line to it. Returns
+    /// where each move ends; nil when none is found within `planBudget` spots.
+    static func planMoves(to target: CGPoint, from p: CGPoint, heading: Double, into room: Int?,
+                          _ plan: Floor) -> [CGPoint]? {
+        let left = room.map { plan.walkingDistances(toRoom: $0) } ?? plan.roughWalkingDistances(from: target)
+        guard left(p) != nil else { return nil }
+        struct Spot { let p: CGPoint; let dir: Int; let cost: Double; let parent: Int }
+        var spots = [Spot(p: p, dir: 0, cost: 0, parent: -1)]
+        var heap = Heap()
+        var seen: [Int: Double] = [:]
+        let key = { (q: CGPoint) in Int((q.x * 4).rounded()) &* 100_003 &+ Int((q.y * 4).rounded()) }
+        // Never fewer feet than 0.9 x the grid distance (it runs up to 8% long),
+        // and at least one more move.
+        let estimate = { (q: CGPoint) in 0.9 * (left(q) ?? 0) + movePenalty }
+        heap.push(0, estimate(p))
+        seen[key(p)] = 0
+        let lengths = [Explorer.stride / 2] + (1...12).map { Double($0) * Explorer.stride }
+        while let i = heap.pop() {
+            let at = spots[i]
+            if at.dir < 0 {
+                // A finished series, popped first, so the cheapest: its move ends.
+                var ends: [CGPoint] = [], j = i
+                while j > 0 { ends.append(spots[j].p); j = spots[j].parent }
+                return ends.reversed()
+            }
+            if seen[key(at.p)].map({ $0 < at.cost - 1e-9 }) == true { continue }
+            if spots.count > planBudget { return nil }
+            for k in 0..<8 {
+                let angle = heading + Double(k) * .pi / 4
+                let turns = i == 0 ? min(k, 8 - k) : min((k - at.dir + 8) % 8, (at.dir - k + 8) % 8)
+                var last = at.p
+                for walk in lengths {
+                    let end = CGPoint(x: at.p.x + sin(angle) * walk, y: at.p.y - cos(angle) * walk)
+                    guard plan.isClear(last, end) else { break }
+                    last = end
+                    let cost = at.cost + walk + movePenalty + Double(turns) * turnPenalty
+                        + (walk <= Explorer.stride ? shortPenalty : 0)
+                    let done = room.map { settles(in: $0, from: at.p, to: end, plan) }
+                        ?? (end.distance(to: target) < 1.5 && plan.isClear(end, target))
+                    if done {
+                        // Marked finished (dir < 0), it's returned when popped.
+                        spots.append(Spot(p: end, dir: -1 - k, cost: cost, parent: i))
+                        heap.push(spots.count - 1, cost)
+                        continue
+                    }
+                    guard left(end) != nil, cost < seen[key(end)] ?? .infinity else { continue }
+                    seen[key(end)] = cost
+                    spots.append(Spot(p: end, dir: k, cost: cost, parent: i))
+                    heap.push(spots.count - 1, cost + estimate(end))
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Planning costs, in feet: each move to follow, and each 45 degrees turned.
+    static let movePenalty = 5.0
+    static let turnPenalty = 0.25
+    /// Extra for a move of a step or less: a string of them is hard to follow.
+    static let shortPenalty = 1.5
+    /// The most spots a plan may look at before giving up.
+    static let planBudget = 20_000
 
     /// The next move to say: a turn in 45 degree steps, then half a step or 1
     /// to 12 whole steps, with a clear walk, that leaves little walking

@@ -35,5 +35,7 @@ Someone following them doesn't walk the efficient path.
   guide alone gets you there, few moves, spoken moves clear of walls.
 
 ## My calls (correct me)
-- Costs: 3 ft per move, 0.25 ft per 45 degrees of turn.
+- Costs: 5 ft per move, 1.5 ft more for a move of a step or less, 0.25 ft
+  per 45 degrees of turn. (Tuned on both houses: 3 ft per move lined up long
+  moves with many single steps; 8 ft wandered off the path.)
 - Search budget: 20,000 spots; spots closer than 0.25 ft count as the same.

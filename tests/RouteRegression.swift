@@ -385,6 +385,30 @@ func guideUsesFewMoves(_ name: String, _ house: House) {
     check(tiny * 4 <= moves, "\(name): \(tiny) of \(moves) moves are a single step or half a step")
 }
 
+
+/// Doing exactly what's said walks close to the grid path's length: at most
+/// 1.2 x its length to the room + 3 ft on 95% of trips, and Waterville's
+/// Family room -> Living room, which used to zig-zag, within 1.15 x + 2 ft.
+func directionsFollowThePath(_ name: String, _ house: House) {
+    var trips = 0, off: [String] = []
+    eachPair(house) { f, plan, s, g in
+        guard !plan.rooms[s].isStairs, !plan.rooms[g].isStairs else { return }
+        trips += 1
+        let start = plan.target(ofRoom: s)
+        guard let path = plan.path(from: start, to: plan.target(ofRoom: g)) else { return }
+        let best = Directions.feet(along: path.points, toRoom: g, on: plan) ?? path.feet
+        let said = follow(walker(house, at: start, floor: f), to: g, onFloor: f) { _ in }
+        let walked = said.compactMap { parseMove($0.text)?.feet }.reduce(0, +)
+        let trip = String(format: "%@ -> %@ walked %.1f ft for a %.1f ft path", plan.rooms[s].name, plan.rooms[g].name, walked, best)
+        if walked > 1.2 * best + 3 { off.append(trip) }
+        if name == "waterville", plan.rooms[s].name == "Family room", plan.rooms[g].name == "Living room" {
+            check(walked <= 1.15 * best + 2, "Directions zig-zag off the path: \(trip): \(said.map(\.text))")
+        }
+    }
+    print("  \(name): \(off.count) of \(trips) trips walk more than 1.2 x the path + 3 ft")
+    check(off.count * 20 <= trips, "\(name): \(off.count) of \(trips) trips walk well past the path, e.g. \(off.prefix(3))")
+}
+
 @main struct RouteRegression {
     static func main() throws {
         for name in ["house", "waterville"] {
@@ -397,6 +421,8 @@ func guideUsesFewMoves(_ name: String, _ house: House) {
             walkerArrives(name, house)
             otherFloorLeadsToStairs(name, house)
             print("PASS: \(name) walker arrives everywhere")
+            directionsFollowThePath(name, house)
+            print("PASS: \(name) directions follow the path")
             frontDoorReachable(name, house)
             doorPhrasesWalkable(name, house)
             print("PASS: \(name) front door and door directions can be walked as spoken")

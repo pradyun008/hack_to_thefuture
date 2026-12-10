@@ -218,10 +218,50 @@ extension Floor {
     func walkingDistances(from start: CGPoint) -> (CGPoint) -> Double? {
         guard let s = entry(start) else { return { _ in nil } }
         let g = nav
+        let dist = distanceField(from: [(s, start.distance(to: g.center(s)))])
+        return { [weak self] p in
+            guard let self, let i = self.entry(p), dist[i].isFinite else { return nil }
+            return dist[i] + p.distance(to: g.center(i))
+        }
+    }
+
+    /// Feet to walk from any spot to the nearest open spot in `room`, by the
+    /// node under the spot or a free neighbour, without line-of-sight checks:
+    /// quick enough to ask thousands of times. Nil when the room can't be reached.
+    func walkingDistances(toRoom room: Int) -> (CGPoint) -> Double? {
+        let g = nav
+        let seeds = g.free.indices.filter { g.free[$0] && roomIndex(at: g.center($0)) == room }.map { ($0, 0.0) }
+        return roughLookup(distanceField(from: seeds))
+    }
+
+    /// Like `walkingDistances(from:)`, with the quick lookup of `walkingDistances(toRoom:)`.
+    func roughWalkingDistances(from start: CGPoint) -> (CGPoint) -> Double? {
+        guard let s = entry(start) else { return { _ in nil } }
+        return roughLookup(distanceField(from: [(s, start.distance(to: nav.center(s)))]))
+    }
+
+    private func roughLookup(_ dist: [Double]) -> (CGPoint) -> Double? {
+        let g = nav
+        return { p in
+            guard let home = g.node(at: p) else { return nil }
+            let c0 = home % g.cols, r0 = home / g.cols
+            var best = Double.infinity
+            for r in max(0, r0 - 1)...min(g.rows - 1, r0 + 1) {
+                for c in max(0, c0 - 1)...min(g.cols - 1, c0 + 1) {
+                    let i = r * g.cols + c
+                    if dist[i].isFinite { best = min(best, dist[i] + p.distance(to: g.center(i))) }
+                }
+            }
+            return best.isFinite ? best : nil
+        }
+    }
+
+    /// Plain Dijkstra over the grid from `seeds` (node, feet already walked).
+    private func distanceField(from seeds: [(Int, Double)]) -> [Double] {
+        let g = nav
         var dist = [Double](repeating: .infinity, count: g.cols * g.rows)
-        dist[s] = start.distance(to: g.center(s))
         var heap = Heap()
-        heap.push(s, dist[s])
+        for (s, d) in seeds where d < dist[s] { dist[s] = d; heap.push(s, d) }
         var done = [Bool](repeating: false, count: g.cols * g.rows)
         while let i = heap.pop() {
             if done[i] { continue }
@@ -239,15 +279,13 @@ extension Floor {
                 }
             }
         }
-        return { [weak self] p in
-            guard let self, let i = self.entry(p), dist[i].isFinite else { return nil }
-            return dist[i] + p.distance(to: g.center(i))
-        }
+        return dist
     }
 }
 
 /// A binary min-heap of node indices by priority.
-private struct Heap {
+/// A min-heap of node numbers by key.
+struct Heap {
     private var items: [(node: Int, key: Double)] = []
 
     mutating func push(_ node: Int, _ key: Double) {
