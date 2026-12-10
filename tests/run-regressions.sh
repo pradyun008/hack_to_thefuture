@@ -15,7 +15,7 @@ swiftc -parse-as-library -sdk "$tour_sdk" -module-cache-path "$tour_build_dir/mo
 "$tour_build_dir/head-motion"
 swiftc -parse-as-library -sdk "$tour_sdk" -module-cache-path "$tour_build_dir/modules" \
   HouseTour/HouseTour/House.swift HouseTour/HouseTour/Rail.swift HouseTour/HouseTour/Pathfinder.swift \
-  HouseTour/HouseTour/Explorer.swift HouseTour/HouseTour/Directions.swift HouseTour/HouseTour/Guide.swift tests/TestSupport.swift tests/RouteRegression.swift \
+  HouseTour/HouseTour/Explorer.swift HouseTour/HouseTour/Directions.swift HouseTour/HouseTour/Guide.swift HouseTour/HouseTour/Rooms.swift tests/TestSupport.swift tests/RouteRegression.swift \
   -O -o "$tour_build_dir/routes"
 "$tour_build_dir/routes"
 voice_files=$(ls HouseTour/HouseTour/{Intent,Rooms,Answers,HouseFacts,Assistant,KeywordLabeller}.swift 2>/dev/null || true)

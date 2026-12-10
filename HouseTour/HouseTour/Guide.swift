@@ -55,6 +55,8 @@ final class Guide {
     static let maxTicks = 15
 
     var running: Bool { goal != nil }
+    /// Called on reaching the goal, after "You're there."
+    var onArrive: ((RoomRef) -> Void)?
 
     init(explorer: Explorer, speech: Speaker, haptics: Haptics, audio: SpatialAudio) {
         self.explorer = explorer
@@ -226,6 +228,7 @@ final class Guide {
             // Walking in already says the room's name, unless that's switched off.
             let name = explorer.house.floors[goal.floor].rooms[goal.room].name
             speech.say(Setting.speakRooms.isOn ? "You're there." : "\(name). You're there.")
+            onArrive?(RoomRef(floor: goal.floor, index: goal.room))
             return
         }
         // At a corner you're finishing the move, so the next one is worked out

@@ -18,6 +18,11 @@
 		3BC2F77B0FFEB91E22CC442A /* House.swift in Sources */ = {isa = PBXBuildFile; fileRef = A143EF70857C37D6A5F629D4 /* House.swift */; };
 		4AD85D9CDA27E35F1B5D4002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28BC15A9016F922AA9E46FE4 /* ContentView.swift */; };
 		70A0F94CF6451F1622DB582F /* Guide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FDB628A5EBA795A694B2C8D /* Guide.swift */; };
+		06F99FFCCE9E88261F27C6AA /* Assistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D3813AA259E65F6D997C04 /* Assistant.swift */; };
+		06A3192267A87EF50A6DACB5 /* HouseFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F3FC42260AF86C10481B943 /* HouseFacts.swift */; };
+		E1AD2B5A419A9CA8CA2B7EC7 /* Answers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A3593475016211BD2C49FD0 /* Answers.swift */; };
+		DB2BB682FF29D7E6D5F7612D /* Rooms.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2E1D7CD3E7AFABA4CCC7BEF /* Rooms.swift */; };
+		D92B0AA9B0ED5B59F19FE27F /* Intent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C68AFCEC9B3665CC3AADDAF /* Intent.swift */; };
 		989A6A12292CC639AE4CFCBA /* Transcript.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7584C442B9429D8BD356EE3D /* Transcript.swift */; };
 		9C1D26E6A10778797E2EDC4F /* FloorMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AC1D059626107BBBAD52F7E /* FloorMapView.swift */; };
 		9CBE8271FE98B33F645AC636 /* Listener.swift in Sources */ = {isa = PBXBuildFile; fileRef = E55EF84A62549EA506DB139E /* Listener.swift */; };
@@ -40,6 +45,11 @@
 		49CB4E56443B0BEB9A1717BD /* Explorer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Explorer.swift; sourceTree = "<group>"; };
 		4B20375CA36C0D0053B83EB8 /* house.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = house.json; sourceTree = "<group>"; };
 		4FDB628A5EBA795A694B2C8D /* Guide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guide.swift; sourceTree = "<group>"; };
+		68D3813AA259E65F6D997C04 /* Assistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Assistant.swift; sourceTree = "<group>"; };
+		1F3FC42260AF86C10481B943 /* HouseFacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseFacts.swift; sourceTree = "<group>"; };
+		8A3593475016211BD2C49FD0 /* Answers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Answers.swift; sourceTree = "<group>"; };
+		E2E1D7CD3E7AFABA4CCC7BEF /* Rooms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rooms.swift; sourceTree = "<group>"; };
+		9C68AFCEC9B3665CC3AADDAF /* Intent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intent.swift; sourceTree = "<group>"; };
 		5AC1D059626107BBBAD52F7E /* FloorMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloorMapView.swift; sourceTree = "<group>"; };
 		606613BD3866666F7A6302AA /* waterville.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = waterville.json; sourceTree = "<group>"; };
 		647B1763A463AD5E8B1B88F6 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
@@ -80,6 +90,11 @@
 				49CB4E56443B0BEB9A1717BD /* Explorer.swift */,
 				5AC1D059626107BBBAD52F7E /* FloorMapView.swift */,
 				4FDB628A5EBA795A694B2C8D /* Guide.swift */,
+				68D3813AA259E65F6D997C04 /* Assistant.swift */,
+				1F3FC42260AF86C10481B943 /* HouseFacts.swift */,
+				8A3593475016211BD2C49FD0 /* Answers.swift */,
+				E2E1D7CD3E7AFABA4CCC7BEF /* Rooms.swift */,
+				9C68AFCEC9B3665CC3AADDAF /* Intent.swift */,
 				20323A32ACEB9834D9B5D4D4 /* GuidedTour.swift */,
 				CA6205559AB34529A6D5F71B /* Haptics.swift */,
 				4B20375CA36C0D0053B83EB8 /* house.json */,
@@ -188,6 +203,11 @@
 				072A2B88A68063F8FA4C4C00 /* Explorer.swift in Sources */,
 				9C1D26E6A10778797E2EDC4F /* FloorMapView.swift in Sources */,
 				70A0F94CF6451F1622DB582F /* Guide.swift in Sources */,
+				06F99FFCCE9E88261F27C6AA /* Assistant.swift in Sources */,
+				06A3192267A87EF50A6DACB5 /* HouseFacts.swift in Sources */,
+				E1AD2B5A419A9CA8CA2B7EC7 /* Answers.swift in Sources */,
+				DB2BB682FF29D7E6D5F7612D /* Rooms.swift in Sources */,
+				D92B0AA9B0ED5B59F19FE27F /* Intent.swift in Sources */,
 				0E766B0102E479D904CDA42C /* GuidedTour.swift in Sources */,
 				042A2688CA323100F0C005BE /* Haptics.swift in Sources */,
 				3BC2F77B0FFEB91E22CC442A /* House.swift in Sources */,

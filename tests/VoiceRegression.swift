@@ -149,10 +149,58 @@ func houseFacts() throws {
     print("PASS: house facts")
 }
 
+func assistantRemembers() throws {
+    let h = try load("house")
+    let speech = Speaker()
+    let e = Explorer(house: h, haptics: Haptics(), audio: SpatialAudio(), speech: speech, onRail: false)
+    e.faceHead(0)
+    let family = ref(h, "Family room"), kitchen = ref(h, "Kitchen")
+    e.teleport(to: h.floors[0].target(ofRoom: family.index), floor: 0, heading: 0)
+    let guide = Guide(explorer: e, speech: speech, haptics: Haptics(), audio: SpatialAudio())
+    var tours = 0
+    let a = Assistant(explorer: e, guide: guide, speech: speech, startTour: { tours += 1 }, stopTour: { false })
+    let last = { speech.said.last ?? "" }
+
+    a.handle(Intent(action: .mention, room: "kitchen"), heard: "kitchen please")
+    has(last(), "Say take me there to be guided."); check(!guide.running, "a room alone doesn't guide")
+    a.handle(Intent(action: .goTo), heard: "take me there")
+    check(guide.running && a.destination == kitchen, "take me there goes to the room just mentioned")
+    a.handle(Intent(action: .stop), heard: "hold on")
+    check(!guide.running, "stop stops the guide"); say(last(), "Stopped. Say keep going to carry on to the Kitchen.")
+    a.handle(Intent(action: .nextStep), heard: "now what")
+    check(guide.running && a.destination == kitchen, "now what picks the paused trip back up")
+    follow(e, to: kitchen.index, onFloor: 0, each: { _ in guide.update() })
+    check(speech.said.contains { $0.hasSuffix("You're there.") }, "should arrive in the kitchen")
+    check(a.destination == nil && a.arrivedIn == kitchen, "arriving clears the trip")
+    a.handle(Intent(action: .nextStep), heard: "now what")
+    say(last(), "You're in the Kitchen. Where to next?")
+    a.handle(Intent(action: .takeBack), heard: "take me back")
+    check(guide.running && a.destination == family, "take me back goes to where the trip started")
+
+    a.handle(Intent(action: .goTo, room: "the bedroom"), heard: "take me to the bedroom")
+    say(last(), "Which bedroom? Bedroom 2, Primary bedroom, Bedroom 3, or Bedroom 4?")
+    check(a.destination == family, "asking which doesn't change the trip")
+    a.handle(Intent(action: .unknown), heard: "bedroom 3")
+    check(guide.running && a.destination == ref(h, "Bedroom 3"), "the answer to which picks the room")
+    a.handle(Intent(action: .goTo, room: "the bedroom"), heard: "take me to the bedroom")
+    a.handle(Intent(action: .whereAmI), heard: "where am I")
+    check(a.pending == nil, "an unrelated question drops the which"); say(last(), e.whereAmIText())
+
+    a.handle(Intent(action: .unknown), heard: "what's the weather")
+    say(last(), "I don't know. You can ask me things like: where am I, what's around me, where's the kitchen, take me to the kitchen, or how many bedrooms are there.")
+    a.handle(Intent(action: .tour), heard: "start the tour")
+    check(tours == 1, "tour starts")
+    e.teleport(to: CGPoint(x: 1, y: 1), floor: 0, heading: 0)
+    a.handle(Intent(action: .describeRoom, room: "here"), heard: "what's this room like")
+    say(last(), "You're outside the house.")
+    print("PASS: assistant remembers")
+}
+
 @main struct VoiceRegression {
     static func main() throws {
         try roomsResolve()
         try answersAboutMe()
         try houseFacts()
+        try assistantRemembers()
     }
 }
