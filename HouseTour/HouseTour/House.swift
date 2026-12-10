@@ -82,6 +82,8 @@ final class Floor {
     /// Each door's gap as a line segment along its wall, so "at the door" means
     /// near the opening itself, not just near its center.
     let doorSpans: [(CGPoint, CGPoint)]
+    /// The walking grid routes are searched on, built the first time it's needed.
+    private(set) lazy var nav = NavGrid(self)
     private let cells: [CellKind]
     private let roomIDs: [Int8]
 
