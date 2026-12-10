@@ -33,6 +33,8 @@ final class Guide {
     static let rearmDegrees = 25.0
     /// Seconds between turn ticks, and how many before they stop on their own.
     static let tickInterval = 0.9
+    /// Within this many feet of where a direction pointed counts as having done it.
+    static let cornerReach = 1.0
     static let maxTicks = 15
 
     var running: Bool { goal != nil }
@@ -132,11 +134,14 @@ final class Guide {
     }
 
     /// The explorer calls this after every move, room change, and floor change.
-    /// Only a new room (or floor) says anything.
+    /// A new room (or floor) says the next direction, and so does reaching the
+    /// spot the last one pointed at, so turns inside a room are spoken too.
     func update() {
         guard let goal else { return }
         let now = (floor: explorer.floorIndex, room: explorer.currentRoom)
-        guard now.floor != lastRoom?.floor || now.room != lastRoom?.room else { return }
+        let newRoom = now.floor != lastRoom?.floor || now.room != lastRoom?.room
+        let atCorner = aim.map { explorer.position.distance(to: $0) <= Self.cornerReach } ?? false
+        guard newRoom || atCorner else { return }
         lastRoom = now
         if now.floor == goal.floor, now.room == goal.room {
             self.goal = nil

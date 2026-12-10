@@ -182,6 +182,30 @@ func otherFloorLeadsToStairs(_ name: String, _ house: House) {
     }
 }
 
+
+func guideSpeaksAtCorners() throws {
+    let house = try load("waterville")
+    let plan = house.floors[0]
+    let s = plan.rooms.firstIndex { $0.name == "Family room" }!, g = plan.rooms.firstIndex { $0.name == "Living room" }!
+    let speaker = Speaker()
+    let e = Explorer(house: house, haptics: Haptics(), audio: SpatialAudio(), speech: speaker, onRail: false)
+    e.faceHead(0)
+    e.teleport(to: plan.target(ofRoom: s), floor: 0, heading: 0)
+    let guide = Guide(explorer: e, speech: speaker, haptics: Haptics(), audio: SpatialAudio())
+    speaker.said = []
+    guide.start(room: g, onFloor: 0)
+    var rooms = [e.currentRoom]   // the room each thing was said in
+    follow(e, to: g, onFloor: 0) { e in
+        guide.update()
+        while rooms.count < speaker.said.count { rooms.append(e.currentRoom) }
+    }
+    check(e.currentRoom == g, "Guided walker didn't arrive: \(speaker.said)")
+    check(zip(speaker.said, speaker.said.dropFirst()).allSatisfy { $0 != $1 }, "Guide repeated itself: \(speaker.said)")
+    let directions = Array(zip(speaker.said, rooms).dropLast())   // the last is "You're there."
+    check(zip(directions, directions.dropFirst()).contains { $0.1 == $1.1 }, "Guide never spoke at a corner inside a room: \(speaker.said)")
+    print("PASS: guide speaks at corners")
+}
+
 @main struct RouteRegression {
     static func main() throws {
         for name in ["house", "waterville"] {
@@ -195,6 +219,7 @@ func otherFloorLeadsToStairs(_ name: String, _ house: House) {
             otherFloorLeadsToStairs(name, house)
             print("PASS: \(name) walker arrives everywhere")
         }
+        try guideSpeaksAtCorners()
         let waterville = try load("waterville")
         let foyer = waterville.floors[0].rooms.firstIndex { $0.name == "Foyer" }!
         let t = waterville.floors[0].target(ofRoom: foyer)

@@ -118,13 +118,26 @@ enum Directions {
                 guard plan.isClear(p, end) else { break }
                 // Walking into the goal room is as good as it gets.
                 guard let reach = remaining(end) else { continue }
-                let left = room != nil && plan.roomIndex(at: end) == room ? 0 : reach
+                let left = room.map { settles(in: $0, from: p, to: end, plan) } == true ? 0 : reach
                 guard left < now - 0.5 else { continue }
                 if let b = best, left > b.left - 0.01, !(abs(left - b.left) <= 0.01 && abs(k) < abs(b.turn)) { continue }
                 best = (end, left, k)
             }
         }
         return best?.end
+    }
+
+    /// The move from `a` to `b` ends more than 1 ft inside `room`, which is how
+    /// far in the walker has to be before it counts as having walked in.
+    private static func settles(in room: Int, from a: CGPoint, to b: CGPoint, _ plan: Floor) -> Bool {
+        let d = a.distance(to: b), n = max(1, Int((d / 0.1).rounded(.up)))
+        var inside = 0.0
+        for k in (0...n).reversed() {
+            let t = Double(k) / Double(n)
+            guard plan.roomIndex(at: CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)) == room else { break }
+            inside = d * (1 - t)
+        }
+        return inside > 1.1
     }
 
     /// The name of a named door ("Front door") the stretch from `a` to `b` walks
