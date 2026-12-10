@@ -196,11 +196,49 @@ func assistantRemembers() throws {
     print("PASS: assistant remembers")
 }
 
+func keywordsLabel() throws {
+    let h = try load("house")
+    let at = h.floors[0].target(ofRoom: ref(h, "Family room").index)
+    let cases: [(String, Action, String?)] = [
+        ("take me to the kitchen", .goTo, "Kitchen"), ("go to the kitchen", .goTo, "Kitchen"),
+        ("how do I get to the garage", .goTo, "Garage"), ("walk me to bedroom 3", .goTo, "Bedroom 3"),
+        ("head to the kitchen", .goTo, "Kitchen"), ("guide me to the foyer", .goTo, "Foyer"),
+        ("kitchen please", .mention, "Kitchen"), ("I need the half bath", .mention, "Half bath"),
+        ("where's the kitchen", .whereIs, "Kitchen"), ("which way is the garage", .whereIs, "Garage"),
+        ("how far is the kitchen", .howFar, "Kitchen"),
+        ("now what", .nextStep, nil), ("what next", .nextStep, nil), ("where now", .nextStep, nil), ("again", .nextStep, nil),
+        ("keep going", .resume, nil), ("continue", .resume, nil), ("let's go", .resume, nil),
+        ("stop", .stop, nil), ("hold on", .stop, nil), ("cancel", .stop, nil), ("never mind", .stop, nil),
+        ("take me back", .takeBack, nil), ("go back to where I was", .takeBack, nil),
+        ("take me there", .goTo, nil),
+        ("where am I", .whereAmI, nil), ("what's around me", .aroundMe, nil), ("walls", .walls, nil),
+        ("how do I get out of here", .waysOut, nil), ("way to the front door", .frontDoor, nil),
+        ("list rooms", .listRooms, nil), ("start the tour", .tour, nil),
+        ("what floor am I on", .whichFloor, nil), ("what's in front of me", .whatsAhead, nil),
+        ("tell me about the kitchen", .describeRoom, "Kitchen"),
+        ("how many bathrooms", .roomCount, nil),
+        ("what's the weather", .unknown, nil),
+    ]
+    for (heard, action, room) in cases {
+        let got = KeywordLabeller.label(heard, in: h)
+        check(got.action == action, "\"\(heard)\" labelled \(got.action), wanted \(action)")
+        if let room {
+            let m = got.room.map { Rooms.find($0, in: h, from: 0, at: at) } ?? .none
+            check(roomNames(m, h) == [room], "\"\(heard)\" found \(roomNames(m, h)), wanted \(room)")
+        } else if action == .goTo {
+            check(got.room == nil, "\"\(heard)\" should name no room")
+        }
+    }
+    check(KeywordLabeller.label("how many bathrooms", in: h).detail == "bathroom", "count detail")
+    print("PASS: keywords label")
+}
+
 @main struct VoiceRegression {
     static func main() throws {
         try roomsResolve()
         try answersAboutMe()
         try houseFacts()
         try assistantRemembers()
+        try keywordsLabel()
     }
 }

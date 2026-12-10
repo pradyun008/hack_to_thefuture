@@ -12,12 +12,12 @@
 		054CC183818B4E2259262937 /* HouseTourApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C518FAA526602A2B5C05DB5E /* HouseTourApp.swift */; };
 		072A2B88A68063F8FA4C4C00 /* Explorer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49CB4E56443B0BEB9A1717BD /* Explorer.swift */; };
 		0E766B0102E479D904CDA42C /* GuidedTour.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20323A32ACEB9834D9B5D4D4 /* GuidedTour.swift */; };
-		2D0E560BC75EA54360084FD4 /* Question.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD8302FC4803FC675FD26A29 /* Question.swift */; };
 		2D1149F25D6F0AD0E2577314 /* Rail.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6F41A5A3C18FEAFED8E41E1 /* Rail.swift */; };
 		2EC78661B95769C1E414A390 /* LaptopViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4EAF97DE339D78C06D10A2E /* LaptopViewer.swift */; };
 		3BC2F77B0FFEB91E22CC442A /* House.swift in Sources */ = {isa = PBXBuildFile; fileRef = A143EF70857C37D6A5F629D4 /* House.swift */; };
 		4AD85D9CDA27E35F1B5D4002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28BC15A9016F922AA9E46FE4 /* ContentView.swift */; };
 		70A0F94CF6451F1622DB582F /* Guide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FDB628A5EBA795A694B2C8D /* Guide.swift */; };
+		9F24882B6F32C27C62BA4EA2 /* KeywordLabeller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04BAAC8AE86BDD54D1FE8615 /* KeywordLabeller.swift */; };
 		06F99FFCCE9E88261F27C6AA /* Assistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D3813AA259E65F6D997C04 /* Assistant.swift */; };
 		06A3192267A87EF50A6DACB5 /* HouseFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F3FC42260AF86C10481B943 /* HouseFacts.swift */; };
 		E1AD2B5A419A9CA8CA2B7EC7 /* Answers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A3593475016211BD2C49FD0 /* Answers.swift */; };
@@ -45,6 +45,7 @@
 		49CB4E56443B0BEB9A1717BD /* Explorer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Explorer.swift; sourceTree = "<group>"; };
 		4B20375CA36C0D0053B83EB8 /* house.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = house.json; sourceTree = "<group>"; };
 		4FDB628A5EBA795A694B2C8D /* Guide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Guide.swift; sourceTree = "<group>"; };
+		04BAAC8AE86BDD54D1FE8615 /* KeywordLabeller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeywordLabeller.swift; sourceTree = "<group>"; };
 		68D3813AA259E65F6D997C04 /* Assistant.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Assistant.swift; sourceTree = "<group>"; };
 		1F3FC42260AF86C10481B943 /* HouseFacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseFacts.swift; sourceTree = "<group>"; };
 		8A3593475016211BD2C49FD0 /* Answers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Answers.swift; sourceTree = "<group>"; };
@@ -62,7 +63,6 @@
 		C518FAA526602A2B5C05DB5E /* HouseTourApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseTourApp.swift; sourceTree = "<group>"; };
 		CA6205559AB34529A6D5F71B /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
 		D49218E498142F628BB6217E /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
-		DD8302FC4803FC675FD26A29 /* Question.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Question.swift; sourceTree = "<group>"; };
 		E4EAF97DE339D78C06D10A2E /* LaptopViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaptopViewer.swift; sourceTree = "<group>"; };
 		E55EF84A62549EA506DB139E /* Listener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Listener.swift; sourceTree = "<group>"; };
 		F9AB57B6C201A7734E7D1F70 /* Directions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Directions.swift; sourceTree = "<group>"; };
@@ -90,6 +90,7 @@
 				49CB4E56443B0BEB9A1717BD /* Explorer.swift */,
 				5AC1D059626107BBBAD52F7E /* FloorMapView.swift */,
 				4FDB628A5EBA795A694B2C8D /* Guide.swift */,
+				04BAAC8AE86BDD54D1FE8615 /* KeywordLabeller.swift */,
 				68D3813AA259E65F6D997C04 /* Assistant.swift */,
 				1F3FC42260AF86C10481B943 /* HouseFacts.swift */,
 				8A3593475016211BD2C49FD0 /* Answers.swift */,
@@ -103,7 +104,6 @@
 				18F801ED1F0A6FA7CE2F86CA /* Info.plist */,
 				E4EAF97DE339D78C06D10A2E /* LaptopViewer.swift */,
 				E55EF84A62549EA506DB139E /* Listener.swift */,
-				DD8302FC4803FC675FD26A29 /* Question.swift */,
 				B6F41A5A3C18FEAFED8E41E1 /* Rail.swift */,
 				D49218E498142F628BB6217E /* Settings.swift */,
 				C43F3AA435F02D410B6ED1D3 /* SpatialAudio.swift */,
@@ -203,6 +203,7 @@
 				072A2B88A68063F8FA4C4C00 /* Explorer.swift in Sources */,
 				9C1D26E6A10778797E2EDC4F /* FloorMapView.swift in Sources */,
 				70A0F94CF6451F1622DB582F /* Guide.swift in Sources */,
+				9F24882B6F32C27C62BA4EA2 /* KeywordLabeller.swift in Sources */,
 				06F99FFCCE9E88261F27C6AA /* Assistant.swift in Sources */,
 				06A3192267A87EF50A6DACB5 /* HouseFacts.swift in Sources */,
 				E1AD2B5A419A9CA8CA2B7EC7 /* Answers.swift in Sources */,
@@ -214,7 +215,6 @@
 				054CC183818B4E2259262937 /* HouseTourApp.swift in Sources */,
 				2EC78661B95769C1E414A390 /* LaptopViewer.swift in Sources */,
 				9CBE8271FE98B33F645AC636 /* Listener.swift in Sources */,
-				2D0E560BC75EA54360084FD4 /* Question.swift in Sources */,
 				2D1149F25D6F0AD0E2577314 /* Rail.swift in Sources */,
 				A9C23A64E395B2083A5A9DAE /* Settings.swift in Sources */,
 				B24F05755EF97BC3CFB87620 /* SpatialAudio.swift in Sources */,

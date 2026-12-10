@@ -17,6 +17,7 @@ final class AppModel: ObservableObject {
     private(set) var explorer: Explorer
     private var tour: GuidedTour
     private var guide: Guide
+    private var assistant: Assistant!
     private let viewer = LaptopViewer()
     /// What the user asked and tapped and what the app said, for testing.
     let transcript = Transcript()
@@ -57,6 +58,7 @@ final class AppModel: ObservableObject {
         self.explorer = explorer
         tour = GuidedTour(explorer: explorer, speech: speech)
         guide = Guide(explorer: explorer, speech: speech, haptics: haptics, audio: audio)
+        assistant = makeAssistant()
         connectHouse(demo)
         connectViewer()
         headMotion.onHeading = { [weak self] heading in self?.explorer.faceHead(heading) }
@@ -209,6 +211,7 @@ final class AppModel: ObservableObject {
         if let headHeading { explorer.faceHead(headHeading) }
         tour = GuidedTour(explorer: explorer, speech: speech)
         guide = Guide(explorer: explorer, speech: speech, haptics: haptics, audio: audio)
+        assistant = makeAssistant()
         connectHouse(demo)
     }
 
@@ -358,7 +361,7 @@ final class AppModel: ObservableObject {
             return
         }
         speech.hold()
-        guard listener.start(hints: Question.hints(for: house)) else {
+        guard listener.start(hints: KeywordLabeller.hints(for: house)) else {
             speech.resume { speech.say("The microphone isn't available right now.", interrupt: true) }
             return
         }
@@ -403,57 +406,34 @@ final class AppModel: ObservableObject {
         "To ask questions, turn on Microphone and Speech Recognition for House Tour in the Settings app."
 
     private func answer(_ heard: String) {
-        let match = Question.match(heard, in: house, from: explorer.floorIndex, at: explorer.position)
-        log(heard.isEmpty ? "Asked, but nothing was heard" : "Asked \"\(heard)\" (\(understood(match)))")
-        switch match {
-        case .whereAmI: explorer.whereAmI()
-        case .waysOut: explorer.waysOut()
-        case .frontDoor: explorer.wayToFrontDoor()
-        case let .room(floor, index): speech.request(Directions.stepsTo(room: index, onFloor: floor, explorer))
-        case let .guide(floor, index):
-            if tourRunning {
-                tour.stop(silently: true)
-                tourRunning = false
-            }
-            guide.start(room: index, onFloor: floor)
-        case .listRooms: speech.request(Directions.listRooms(explorer))
-        case .aroundMe: speech.request(Directions.aroundMe(explorer))
-        case .walls: speech.request(Directions.walls(explorer))
-        case .tour:
-            if tourRunning {
-                speech.say("The tour is already running. Say stop to end it.", interrupt: true)
-            } else {
-                startTour()
-            }
-        case .stop:
-            if guide.running {
-                guide.stop()
-            } else if tourRunning {
-                toggleTour()
-            } else {
-                speech.say("Nothing to stop.", interrupt: true)
-            }
-        case nil:
-            let lead = heard.isEmpty ? "I didn't catch that." : "I heard \(heard)."
-            speech.say(lead + " " + Question.examples, interrupt: true)
-        }
+        let intent = KeywordLabeller.label(heard, in: house)
+        log(heard.isEmpty ? "Asked, but nothing was heard" : "Asked \"\(heard)\" (\(understood(intent)))")
+        assistant.handle(intent, heard: heard)
     }
 
-    /// How a question was taken, for the transcript.
-    private func understood(_ match: Question?) -> String {
-        switch match {
-        case .whereAmI: "where am I"
-        case .waysOut: "ways out"
-        case .frontDoor: "way to the front door"
-        case let .room(floor, index): "steps to \(house.floors[floor].rooms[index].name)"
-        case let .guide(floor, index): "guide to \(house.floors[floor].rooms[index].name)"
-        case .listRooms: "list rooms"
-        case .aroundMe: "what's around me"
-        case .walls: "walls"
-        case .stop: "stop"
-        case .tour: "start the tour"
-        case nil: "not understood"
-        }
+    /// How a question was taken, for the transcript: "goTo: take me to the kitchen".
+    private func understood(_ intent: Intent) -> String {
+        let words = [intent.room, intent.otherRoom, intent.detail].compactMap { $0 }
+        return ([intent.action.rawValue] + words).joined(separator: ": ")
+    }
+
+    /// The assistant for the current explorer, guide and tour. Made again
+    /// whenever they are, so it never holds on to an old house.
+    private func makeAssistant() -> Assistant {
+        Assistant(explorer: explorer, guide: guide, speech: speech,
+                  startTour: { [weak self] in
+                      guard let self else { return }
+                      if self.tourRunning {
+                          self.speech.say("The tour is already running. Say stop to end it.", interrupt: true)
+                      } else {
+                          self.startTour()
+                      }
+                  },
+                  stopTour: { [weak self] in
+                      guard let self, self.tourRunning else { return false }
+                      self.toggleTour()
+                      return true
+                  })
     }
 
     /// `then` runs when the tutorial ends, whether it finished or was stopped,
