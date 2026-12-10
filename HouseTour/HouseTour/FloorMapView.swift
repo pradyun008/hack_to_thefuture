@@ -90,7 +90,7 @@ final class FloorMapView: UIView {
         ])
 
         isAccessibilityElement = true
-        accessibilityLabel = "Touch surface"
+        accessibilityLabel = "Floor plan"
         accessibilityTraits = .allowsDirectInteraction
         refreshHints()
         NotificationCenter.default.addObserver(self, selector: #selector(refreshHints),
@@ -103,11 +103,10 @@ final class FloorMapView: UIView {
         hint.text = flick
             ? "Push up for one step forward, down for one step back. Triple tap: leave the path or rejoin it."
             : "Hold and push up to walk. Triple tap: leave the path or rejoin it."
-        let walking = flick
-            ? "Press, then push up to take one step forward or down to take one step back. Come back to the middle to take another."
-            : "Press and hold, then push up to walk forward or down to walk back. Further is faster."
-        accessibilityHint = "Turn your head with AirPods to face left or right. " + walking
-            + " Single tap for the room. Triple tap to leave the path or rejoin it. Hold the bottom of the screen to ask a question."
+        // Kept short: VoiceOver reads this every time it lands here, and the
+        // tutorial teaches the rest.
+        let walking = flick ? "Push up to take a step." : "Hold and push up to walk."
+        accessibilityHint = walking + " Turn your head to look around, and tap once to hear where you are."
     }
 
     required init?(coder: NSCoder) { fatalError() }

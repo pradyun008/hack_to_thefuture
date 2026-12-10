@@ -81,7 +81,7 @@ struct SettingsView: View {
                 }
                 Section {
                     Button("Calibrate forward", action: calibrateForward)
-                        .accessibilityHint("Look straight ahead, then activate. This pose points the map arrow straight up.")
+                        .accessibilityHint("Look straight ahead, then double tap.")
                 } header: {
                     Text("AirPods direction")
                 } footer: {

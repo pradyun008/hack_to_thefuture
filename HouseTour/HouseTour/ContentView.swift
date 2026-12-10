@@ -29,6 +29,11 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
+                // Said as a sentence instead of "First floor dot Kitchen". While
+                // the start choices are up, it's the VoiceOver welcome.
+                .accessibilityLabel(app.choosingStart
+                    ? "Welcome to \(app.house.address). Three choices fill the screen. The guided tour is at the top, exploring on your own is in the middle, and learning the controls is at the bottom. Touch one to hear it, then double tap to pick."
+                    : "\(app.house.address). \(app.floorLabel), \(app.explorer.roomName).")
                 Button {
                     app.interrupt()
                     showingSettings = true
@@ -36,6 +41,9 @@ struct ContentView: View {
                     Image(systemName: "gearshape").font(.title2)
                 }
                 .accessibilityLabel("Settings")
+                // Out of the way while choosing, so the first swipe after the
+                // welcome lands on the first choice.
+                .accessibilityHidden(app.choosingStart)
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
@@ -49,6 +57,8 @@ struct ContentView: View {
                     AskButton(listening: app.listening, onPress: { app.startListening() }, onRelease: { app.stopListening() })
                         .padding([.horizontal, .top])
                 }
+                // Covered by the start choices, so VoiceOver shouldn't land on it.
+                .accessibilityHidden(app.choosingStart)
                 if app.choosingStart {
                     StartChoices(recommended: didTutorialChoice ? .explore : .learn) { choice in
                         if choice == .learn { didTutorialChoice = true }
