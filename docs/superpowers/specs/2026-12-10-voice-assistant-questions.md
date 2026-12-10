@@ -79,5 +79,35 @@ without one, gets a one-time answer:
 3. Starting room of each trip: for "take me back".
 4. After arriving, "now what": "You're in the kitchen. Where to next?"
 
+## Which box: the test
+Does the answer change if you move or turn inside the room? Yes: **about me**
+(egocentric). No: **about the house** (allocentric). "This room" only picks
+which room; facts about it are house facts.
+
+## How a question is handled
+1. **Labelling, every question:** the model fills a small form: action
+   (e.g. goTo, whereAmI, whatsAhead, roomSize, houseFact), room, detail.
+   Each action belongs to one box, so no separate box label.
+2. **Answering:**
+   - About me (Landmark and Route): the app calculates and fills a fixed
+     sentence. The model never sees the numbers.
+   - About the house, common facts (size, floor, counts, windows, what
+     connects): the app looks them up and fills a fixed sentence.
+   - About the house, open-ended ("what's the house like?"): a second model
+     call writes a short answer from the fact sheet only, or "I don't know".
+
+## Landmark / about me (agreed)
+
+| Action | Example phrasings | Answer | Today |
+|---|---|---|---|
+| Where am I | "where am I?", "what room is this?" | "First floor, Kitchen. Wall on your left. Opening to Dining area, turn 90 right, 2 steps." (floor surface dropped: a house fact) | Yes |
+| Am I in X | "am I in the kitchen?", "is this the bathroom?" | "Yes, Kitchen." / "No, you're in the Foyer. The kitchen is 4 steps ahead." | New |
+| What's around me | "what's near me?", "what's in here?" | Room, then up to 4 nearby features and doorways, nearest first, with turn and steps | Yes |
+| What's ahead | "what's in front of me?", "what am I facing?" | "Wall, 2 steps" / "Doorway to Hall, 3 steps" | New |
+| Walls | "how close is the wall?" | "Walls: ahead 6, left 1, right 8, behind 3 steps." | Yes |
+| Which floor | "am I upstairs?", "what floor is this?" | "First floor." | New on its own |
+
+"Describe this room" moved to Landmark / about the house.
+
 ## Next
-Landmark / about me.
+Survey / about me (the open box).
