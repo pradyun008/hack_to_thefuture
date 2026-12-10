@@ -274,6 +274,35 @@ func doorPhrasesWalkable(_ name: String, _ house: House) {
     }
 }
 
+
+/// Coming back to the path from anywhere indoors lands on a path point you can
+/// walk to, and not much farther than the nearest one.
+func snapBackIsReachable(_ name: String, _ house: House) {
+    guard let rail = Rail(tour: house.tour) else { return }
+    for (f, plan) in house.floors.enumerated() {
+        guard let run = rail.run(onFloor: f) else { continue }
+        let samples = stride(from: 0.0, through: rail.length(of: run), by: 0.5).map { rail.point(run: run, at: $0) }
+        var bad: [String] = []
+        for y in 0..<Int(house.height) {
+            for x in 0..<Int(house.width) {
+                let spot = CGPoint(x: Double(x) + 0.5, y: Double(y) + 0.5)
+                guard plan.obstacle(at: spot) == nil, plan.roomIndex(at: spot) != nil else { continue }
+                let reach = plan.walkingDistances(from: spot)
+                guard let nearest = samples.compactMap({ reach($0) }).min() else { continue }
+                let e = Explorer(house: house, haptics: Haptics(), audio: SpatialAudio(), speech: Speaker(), onRail: false)
+                e.teleport(to: spot, floor: f, heading: 0)
+                e.toggleRail()
+                let walk = reach(e.position)
+                if plan.path(from: spot, to: e.position) == nil || walk == nil || walk! > nearest + Rail.tie + 0.01 {
+                    bad.append(String(format: "(%.1f,%.1f)->(%.1f,%.1f) %@ vs %.1f", spot.x, spot.y, e.position.x, e.position.y,
+                                      walk.map { String(format: "%.1f", $0) } ?? "no walk", nearest))
+                }
+            }
+        }
+        check(bad.isEmpty, "\(name) floor \(f): \(bad.count) spots snap back to a path point they can't reasonably walk to, e.g. \(bad.prefix(3))")
+    }
+}
+
 @main struct RouteRegression {
     static func main() throws {
         for name in ["house", "waterville"] {
@@ -289,6 +318,8 @@ func doorPhrasesWalkable(_ name: String, _ house: House) {
             frontDoorReachable(name, house)
             doorPhrasesWalkable(name, house)
             print("PASS: \(name) front door and door directions can be walked as spoken")
+            snapBackIsReachable(name, house)
+            print("PASS: \(name) snap back is reachable")
         }
         try guideSpeaksAtCorners()
         let waterville = try load("waterville")

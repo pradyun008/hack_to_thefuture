@@ -215,7 +215,8 @@ final class Explorer: ObservableObject {
         }
         onRail = true
         railRun = run
-        railPos = rail.project(position, run: run, near: railPos)
+        // The nearest path point you could walk to, not one through a wall.
+        railPos = rail.project(position, run: run, near: railPos, reach: floor.walkingDistances(from: position))
         teleport(to: rail.point(run: run, at: railPos), floor: floorIndex, heading: railHeading(rail))
         speech.say("Back on the path. " + roomLabel + ".", interrupt: true)
     }

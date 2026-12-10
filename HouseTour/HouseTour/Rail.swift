@@ -126,6 +126,20 @@ final class Rail {
     /// stop behind it. `near` breaks the tie the way a person would: of the
     /// candidates that are about equally close, pick the one nearest where you
     /// already were.
+    /// Like `project`, but by walking distance: `reach` gives the feet to walk
+    /// from you to a point, nil when it can't be walked to. The run is sampled
+    /// every half foot; within `tie` feet of the nearest, the sample closest to
+    /// `near` along the path wins. Straight-line `project` when none is reachable.
+    func project(_ p: CGPoint, run: Int, near: Double?, reach: (CGPoint) -> Double?) -> Double {
+        let samples = stride(from: 0.0, through: length(of: run), by: 0.5)
+            .compactMap { s in reach(point(run: run, at: s)).map { (distance: $0, s: s) } }
+        guard let closest = samples.min(by: { $0.distance < $1.distance }) else { return project(p, run: run, near: near) }
+        guard let near else { return closest.s }
+        return samples
+            .filter { $0.distance <= closest.distance + Self.tie }
+            .min { abs($0.s - near) < abs($1.s - near) }?.s ?? closest.s
+    }
+
     func project(_ p: CGPoint, run: Int, near: Double? = nil) -> Double {
         let r = runs[run]
         var candidates: [(distance: Double, s: Double)] = []
