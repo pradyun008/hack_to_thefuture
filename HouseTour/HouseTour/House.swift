@@ -411,17 +411,24 @@ func turnAngle(from: CGPoint, to target: CGPoint, heading: Double) -> Double {
     return atan2(sin(turn), cos(turn)) * 180 / .pi
 }
 
-/// How far to turn to face `target`, to the nearest 45 degrees: "straight
-/// ahead", "turn 45 degrees right", "turn 90 degrees left", "turn 180 degrees".
-/// Testers couldn't tell how far "on your right" meant.
+/// Which way to face `target` on a clock face, 12 o'clock straight ahead:
+/// "straight ahead", "turn to 2 o'clock", "turn to 9 o'clock", "turn around".
+/// Testers couldn't tell how far "on your right" meant, and PACE's tester
+/// found degrees hard; clock directions are what blind travelers already use.
 func turnPhrase(from: CGPoint, to target: CGPoint, heading: Double) -> String {
-    let angle = turnAngle(from: from, to: target, heading: heading)
-    let degrees = Int((abs(angle) / 45).rounded()) * 45
-    switch degrees {
-    case 0: return "straight ahead"
-    case 180: return "turn 180 degrees"
-    default: return "turn \(degrees) degrees \(angle > 0 ? "right" : "left")"
+    let hour = clockHour(turnAngle(from: from, to: target, heading: heading))
+    switch hour {
+    case 12: return "straight ahead"
+    case 6: return "turn around"
+    default: return "turn to \(hour) o'clock"
     }
+}
+
+/// The clock hour for a turn of `angle` degrees (+ right), each hour 30
+/// degrees: 0 is 12, 90 is 3, -90 is 9.
+func clockHour(_ angle: Double) -> Int {
+    let hour = Int((angle / 30).rounded()) % 12
+    return hour <= 0 ? hour + 12 : hour
 }
 
 /// "turn 45 degrees right, 3 steps", or "right here" when it's within reach.

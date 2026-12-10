@@ -70,8 +70,8 @@ func follow(_ e: Explorer, to goal: Int, onFloor f: Int, limit: Int = 20,
         given.append((leg.text, from, leg.aim))
         var steps = 1
         if let aim = leg.aim {
-            let angle = turnAngle(from: from, to: aim, heading: e.heading)
-            let turn = (abs(angle) / 45).rounded() * 45 * (angle < 0 ? -1 : 1)
+            // Turn as far as the words say, as a person would.
+            let turn = saidTurn(leg.text) ?? 0
             e.faceHead(e.heading + turn * .pi / 180)
             steps = max(1, Int((from.distance(to: aim) / Explorer.stride).rounded()))
         }
@@ -91,3 +91,16 @@ func walker(_ house: House, at p: CGPoint, floor f: Int) -> Explorer {
     return e
 }
 
+
+/// The turn a spoken line asks for, in degrees (+ right): "straight ahead" 0,
+/// "turn to 3 o'clock" 90, "turn to 10:30" -45, "turn around" 180. Nil when
+/// the line has no turn.
+func saidTurn(_ text: String) -> Double? {
+    let t = text.lowercased()
+    if t.contains("straight ahead") { return 0 }
+    if t.contains("turn around") { return 180 }
+    guard let r = t.range(of: #"turn to (\d+)(:30| o'clock)"#, options: .regularExpression) else { return nil }
+    let parts = t[r].split(separator: " ")[2].split(separator: ":")
+    let hour = Double(parts[0])! + (parts.count > 1 ? 0.5 : 0)
+    return hour <= 6 ? hour * 30 : (hour - 12) * 30
+}

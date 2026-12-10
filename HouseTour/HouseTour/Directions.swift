@@ -3,16 +3,16 @@ import Foundation
 
 /// Spoken answers about the way to a room and what's around you. Every
 /// direction is from where you stand, turned to the way you face right now, so
-/// "turn 90 degrees right" means your right. Kept short: the place, how far
+/// "turn to 3 o'clock" means your right. Kept short: the place, how far
 /// to turn, how many steps.
 enum Directions {
     /// Ends a line when the avatar is locked to the route, since walking the
     /// way you face needs you off it.
     static let leaveRail = "Triple tap to leave the path."
 
-    /// "Family room, 22 steps. Formal dining room, turn 45 degrees left, 3 steps."
+    /// "Family room, 22 steps. Formal dining room, turn to 10 o'clock, 3 steps."
     /// When the next door opens straight into the room, just that:
-    /// "Kitchen, turn 90 degrees right, 4 steps."
+    /// "Kitchen, turn to 3 o'clock, 4 steps."
     static func stepsTo(room goal: Int, onFloor f: Int, _ e: Explorer) -> String {
         let name = e.house.floors[f].rooms[goal].name
         guard f != e.floorIndex || goal != e.currentRoom else { return "You're in the \(name)." }
@@ -24,7 +24,7 @@ enum Directions {
         return text + "." + (e.onRail ? " " + leaveRail : "")
     }
 
-    /// The next leg only: "Kitchen, turn 90 degrees right, 5 steps.", and the
+    /// The next leg only: "Kitchen, turn to 3 o'clock, 5 steps.", and the
     /// spot it points at. Nil once in the room. `from` works it out from
     /// another spot than where you stand: where the move you're finishing ends.
     static func leg(to goal: Int, onFloor f: Int, _ e: Explorer, from: CGPoint? = nil) -> (text: String, aim: CGPoint?)? {
@@ -36,7 +36,7 @@ enum Directions {
     /// The whole walk's length and how to start it. The length stops where the
     /// route walks into the goal room, since walking in is when "You're there" is
     /// said. `next` is the next stretch of the route, named by the room it walks
-    /// into ("kitchen, turn 90 degrees right, 5 steps"), or the stairs when the
+    /// into ("kitchen, turn to 3 o'clock, 5 steps"), or the stairs when the
     /// goal is on the other floor. `way` is `next` without the room's name.
     /// `aim` is the corner `next` points at, nil when there's nothing to turn toward.
     static func trip(to goal: Int, onFloor f: Int, _ e: Explorer, from: CGPoint? = nil)
@@ -63,7 +63,7 @@ enum Directions {
     /// The next stretch of a walking route on the grid, from where you stand,
     /// turned to the way you face.
     struct Way {
-        /// "Kitchen, turn 90 degrees right, 5 steps", or without the room's name
+        /// "Kitchen, turn to 3 o'clock, 5 steps", or without the room's name
         /// when the stretch stays in this room, or "right here".
         let text: String
         /// `text` without the room's name.
@@ -108,11 +108,11 @@ enum Directions {
                    feetToRoom: goalRoom.flatMap { feet(along: route.points, toRoom: $0, on: plan) }, endsIn: endsIn)
     }
 
-    /// The whole series of moves to the goal, each one sayable (a turn in 45
-    /// degree steps from the way you face, then half a step or 1 to 12 whole
-    /// steps) with a clear walk: the series that's cheapest to follow, counting
-    /// feet walked, `movePenalty` per move (`shortPenalty` more for a step or
-    /// less) and `turnPenalty` per 45 degrees turned. The goal is settling in `room` (see `settles`) or, without a
+    /// The whole series of moves to the goal, each one sayable (a clock hour
+    /// from the way you face, so 30 degree steps, then half a step or 1 to 12
+    /// whole steps) with a clear walk: the series that's cheapest to follow,
+    /// counting feet walked, `movePenalty` per move (`shortPenalty` more for a
+    /// step or less) and `turnPenalty` per clock hour turned. The goal is settling in `room` (see `settles`) or, without a
     /// room, ending within 1.5 ft of `target` with a clear line to it. Returns
     /// where each move ends; nil when none is found within `planBudget` spots.
     static func planMoves(to target: CGPoint, from p: CGPoint, heading: Double, into room: Int?,
@@ -140,9 +140,9 @@ enum Directions {
             }
             if seen[key(at.p)].map({ $0 < at.cost - 1e-9 }) == true { continue }
             if spots.count > planBudget { return nil }
-            for k in 0..<8 {
-                let angle = heading + Double(k) * .pi / 4
-                let turns = i == 0 ? min(k, 8 - k) : min((k - at.dir + 8) % 8, (at.dir - k + 8) % 8)
+            for k in 0..<12 {
+                let angle = heading + Double(k) * .pi / 6
+                let turns = i == 0 ? min(k, 12 - k) : min((k - at.dir + 12) % 12, (at.dir - k + 12) % 12)
                 var last = at.p
                 for walk in lengths {
                     let end = CGPoint(x: at.p.x + sin(angle) * walk, y: at.p.y - cos(angle) * walk)
@@ -168,15 +168,16 @@ enum Directions {
         return nil
     }
 
-    /// Planning costs, in feet: each move to follow, and each 45 degrees turned.
+    /// Planning costs, in feet: each move to follow, and each clock hour (30
+    /// degrees) turned, the same per degree as when moves were 45 degrees apart.
     static let movePenalty = 5.0
-    static let turnPenalty = 0.25
+    static let turnPenalty = 0.25 * 30 / 45
     /// Extra for a move of a step or less: a string of them is hard to follow.
     static let shortPenalty = 1.5
     /// The most spots a plan may look at before giving up.
     static let planBudget = 20_000
 
-    /// The next move to say: a turn in 45 degree steps, then half a step or 1
+    /// The next move to say: a turn to a clock hour (30 degree steps), then half a step or 1
     /// to 12 whole steps, with a clear walk, that leaves little walking
     /// distance to `target` (see `slack`). A move into `room` counts as
     /// arriving. Nil when no move gets at least half a foot closer.
@@ -185,8 +186,8 @@ enum Directions {
         let remaining = plan.walkingDistances(from: target)
         guard let now = remaining(p) else { return nil }
         var moves: [(end: CGPoint, left: Double, turn: Int, walk: Double)] = []
-        for k in -3...4 {
-            let dir = heading + Double(k) * .pi / 4
+        for k in -5...6 {
+            let dir = heading + Double(k) * .pi / 6
             for walk in [Explorer.stride / 2] + (1...12).map({ Double($0) * Explorer.stride }) {
                 let end = CGPoint(x: p.x + sin(dir) * walk, y: p.y - cos(dir) * walk)
                 guard plan.isClear(p, end) else { break }
@@ -260,7 +261,7 @@ enum Directions {
         return nil
     }
 
-    /// "kitchen, turn 90 degrees right, 5 steps": the room door `i` leads into, and
+    /// "kitchen, turn to 3 o'clock, 5 steps": the room door `i` leads into, and
     /// the first move of the walk to it.
     private static func doorLeg(_ i: Int, from here: Int, _ e: Explorer) -> String {
         let door = e.floor.doors[i]
@@ -290,7 +291,7 @@ enum Directions {
 
     /// What's around you: the room, then up to four things in it or leading
     /// out of it, nearest first. Fixtures first, at most two, then doorways.
-    /// "Kitchen. Island, straight ahead, 2 steps. Dining area, turn 90 degrees right, 3 steps."
+    /// "Kitchen. Island, straight ahead, 2 steps. Dining area, turn to 3 o'clock, 3 steps."
     static func aroundMe(_ e: Explorer) -> String {
         let p = e.position
         guard let here = e.currentRoom else { return "Outside the house." }

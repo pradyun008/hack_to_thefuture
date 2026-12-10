@@ -6,7 +6,7 @@ import Foundation
 /// the way you face then. Wandering off the shortest way isn't an error; the
 /// next leg is simply worked out from wherever you are.
 ///
-/// Each leg says how far to turn, to the nearest 45 degrees. Turning your head
+/// Each leg says how far to turn, as a clock hour. Turning your head
 /// until you face the leg's door gives a tick and "Facing it", so you know
 /// when to stop turning. Until then a soft tick repeats in the ear on the side
 /// to turn toward.
@@ -66,9 +66,9 @@ final class Guide {
         heading = explorer.heading
     }
 
-    /// "Guiding to Family room, 22 steps. Formal dining room, turn 45 degrees left, 3 steps."
+    /// "Guiding to Family room, 22 steps. Formal dining room, turn to 10 o'clock, 3 steps."
     /// When the first door is the goal's, one number, not two for the same
-    /// place: "Guiding to Half bath, turn 45 degrees right, 5 steps."
+    /// place: "Guiding to Half bath, turn to 2 o'clock, 5 steps."
     func start(room: Int, onFloor f: Int) {
         let name = explorer.house.floors[f].rooms[room].name
         guard f != explorer.floorIndex || room != explorer.currentRoom else {
