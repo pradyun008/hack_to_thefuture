@@ -59,7 +59,7 @@ island), switches, ceiling height, whether a door is open.
 | Stop / pause | "stop", "hold on", "cancel" | Guide goes quiet, destination kept |
 | Resume | "keep going", "continue", "let's go" | Trip picks up from where you are |
 | Take me back | "take me back", "go back to where I was" | Guides to the room the trip started in |
-| Which way | "which way is the kitchen?" | One answer: turn and direction |
+| Which way | "which way is the kitchen?" | One answer, straight line plus how to start walking: "Kitchen is ahead on your left, about 20 feet. To walk there: turn 90 degrees right, 3 steps." |
 | How far | "how far is the kitchen?" | One answer: walking distance in steps |
 | Nearest door | "where's the nearest door?", "how do I get out?" | One answer: nearest door, turn and steps |
 
@@ -109,5 +109,18 @@ which room; facts about it are house facts.
 
 "Describe this room" moved to Landmark / about the house.
 
+## Survey / about me (agreed)
+All "which way" answers are egocentric. Two kinds of direction:
+- **Walking** (Route): the first move of the walk; can point away from the
+  room when the way goes around a wall.
+- **Straight line** (Survey): where the room really is from you; points
+  through walls. Builds a mental map.
+
+| Action | Example phrasings | Answer |
+|---|---|---|
+| Lay out this room around me | "describe the room around me", "how is this room laid out?" | "You're in the Kitchen, near the middle. Opening to Dining area ahead. Door to Hall behind you. Window on your left. Island 2 steps to your right." |
+| One side | "what's on my left?", "what's behind me?" | "On your left: window, 3 steps, then wall." |
+| Where everything is | "where's everything from here?", "which way are the bedrooms?" | Straight line only: "Bedrooms are upstairs. Living room ahead, Garage behind you, Kitchen on your left." |
+
 ## Next
-Survey / about me (the open box).
+Landmark / about the house.
