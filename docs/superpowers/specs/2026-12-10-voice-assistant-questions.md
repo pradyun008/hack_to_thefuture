@@ -158,5 +158,32 @@ Examples below are real: names and numbers from the app's map and grid paths
 4. Lowercase after "To walk there:".
 5. The room next to the stairs skips closets.
 
+## Survey / about the house (agreed)
+Real examples from the app's map (probe run 2026-12-10).
+
+| Action | Example phrasings | Answer (real example) |
+|---|---|---|
+| About the house | "what house is this?", "how big is it?" | "2011 O'Donnell Dr, Champaign. 4 bedrooms, 2.5 baths, 2,487 square feet, built 1985." |
+| Floors | "how many floors?", "what's upstairs?" | "2 floors. Upstairs: Bedroom 2, Primary bedroom, Primary bath, Hall bath, Upstairs hall, Bedroom 3, Bedroom 4." |
+| Room counts | "how many bathrooms?" | From the map, full and half: "2 full bathrooms and a half bath." |
+| Which floor a room is on | "is the laundry upstairs?" | "Laundry room is on the first floor." |
+| What connects | "what's next to the kitchen?" | "The Kitchen connects to the Formal dining room, Foyer, Storage nook and Dining area." |
+| Open-ended | "what's the house like?" | The model, from the fact sheet only, or "I don't know" |
+
+When the summary and the map disagree, the map wins. Data fix for later:
+Waterville's "Shower room" is counted as a fourth bathroom; it's probably part
+of the primary bath.
+
+## Several rooms match: ask which (agreed)
+"Take me to the bedroom" -> "Which bedroom? Bedroom 2, Bedroom 3, Bedroom 4, or
+the Primary bedroom?" The next answer completes the request ("Bedroom 3", "the
+second one", "the closest one"); the app remembers it asked. Anything
+unrelated drops the question.
+
+## Can't answer (agreed)
+"I don't know. You can ask me things like: where am I, what's around me,
+where's the kitchen, take me to the kitchen, or how many bedrooms are there."
+About five examples, using rooms from the house you're in. Never guess.
+
 ## Next
-Survey / about the house.
+Design complete. Then: an implementation plan.
