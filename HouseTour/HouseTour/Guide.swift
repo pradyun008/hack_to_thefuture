@@ -19,6 +19,8 @@ final class Guide {
     private var lastRoom: (floor: Int, room: Int?)?
     /// Where the leg just spoken points: a door, the stairs, or the room itself.
     private var aim: CGPoint?
+    /// Where you stood when it was spoken.
+    private var legStart: CGPoint?
     /// Whether facing `aim` should tick. Off once it has, back on after
     /// turning well away, so wobbling at the edge doesn't tick over and over.
     private var facingArmed = false
@@ -33,8 +35,15 @@ final class Guide {
     static let rearmDegrees = 25.0
     /// Seconds between turn ticks, and how many before they stop on their own.
     static let tickInterval = 0.9
-    /// Within this many feet of where a direction pointed counts as having done it.
-    static let cornerReach = 1.0
+    /// Having walked the spoken distance along the move, less this many feet,
+    /// counts as having done it: a turn is never exact, so the spot it pointed
+    /// at can be missed to the side, and walls stop you a little short. Less
+    /// than the step gesture's 0.25 ft pieces, so it never fires mid-step.
+    static let cornerReach = 0.2
+    /// Within this many feet of where a move ends, the next one is worked out
+    /// from there, since you're still finishing it. Farther off (a turn that
+    /// wasn't exact), from where you are.
+    static let endReach = 0.5
     static let maxTicks = 15
 
     var running: Bool { goal != nil }
@@ -102,10 +111,22 @@ final class Guide {
         }
     }
 
+    /// Whether you've walked the move from `start` toward `aim` as far as it
+    /// said, measured along the move: overshooting the last move a little, or
+    /// drifting to the side, neither helps nor hurts.
+    private func progress(from start: CGPoint, to aim: CGPoint) -> Bool {
+        let len = start.distance(to: aim)
+        guard len > 0 else { return true }
+        let p = explorer.position
+        let along = ((p.x - start.x) * (aim.x - start.x) + (p.y - start.y) * (aim.y - start.y)) / len
+        return along >= len - Self.cornerReach
+    }
+
     /// Points the facing tick at a new leg. Already facing it means no tick
     /// until you've turned away.
-    private func aimAt(_ point: CGPoint?) {
+    private func aimAt(_ point: CGPoint?, from start: CGPoint? = nil) {
         aim = point
+        legStart = start ?? explorer.position
         stopTicks()
         guard let point else { return }
         facingArmed = abs(turnAngle(from: explorer.position, to: point, heading: heading)) > Self.facingDegrees
@@ -134,14 +155,18 @@ final class Guide {
     }
 
     /// The explorer calls this after every move, room change, and floor change.
-    /// A new room (or floor) says the next direction, and so does reaching the
-    /// spot the last one pointed at, so turns inside a room are spoken too.
+    /// Reaching the spot the last direction pointed at says the next one, so
+    /// there's one direction per move. Reaching the goal or a new floor speaks too.
     func update() {
         guard let goal else { return }
         let now = (floor: explorer.floorIndex, room: explorer.currentRoom)
         let newRoom = now.floor != lastRoom?.floor || now.room != lastRoom?.room
-        let atCorner = aim.map { explorer.position.distance(to: $0) <= Self.cornerReach } ?? false
-        guard newRoom || atCorner else { return }
+        let atCorner = aim.flatMap { aim in legStart.map { start in progress(from: start, to: aim) } } ?? false
+        // Walking into a room on the way is part of the move you're doing; the
+        // next direction comes where it ends. The goal, a new floor, or a move
+        // with nowhere to aim speak straight away.
+        let arrived = now.floor == goal.floor && now.room == goal.room
+        guard atCorner || (newRoom && (arrived || aim == nil || now.floor != lastRoom?.floor)) else { return }
         lastRoom = now
         if now.floor == goal.floor, now.room == goal.room {
             self.goal = nil
@@ -151,8 +176,11 @@ final class Guide {
             speech.say(Setting.speakRooms.isOn ? "You're there." : "\(name). You're there.")
             return
         }
-        guard let leg = Directions.leg(to: goal.room, onFloor: goal.floor, explorer) else { return }
-        aimAt(leg.aim)
+        // At a corner you're finishing the move, so the next one is worked out
+        // from where it ends, unless you've ended up well away from there.
+        let from = atCorner ? aim.flatMap { explorer.position.distance(to: $0) <= Self.endReach ? $0 : nil } : nil
+        guard let leg = Directions.leg(to: goal.room, onFloor: goal.floor, explorer, from: from) else { return }
+        aimAt(leg.aim, from: from)
         speech.say(leg.text)
     }
 }

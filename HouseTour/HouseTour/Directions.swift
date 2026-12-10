@@ -25,10 +25,11 @@ enum Directions {
     }
 
     /// The next leg only: "Kitchen, turn 90 degrees right, 5 steps.", and the
-    /// spot it points at. Nil once in the room.
-    static func leg(to goal: Int, onFloor f: Int, _ e: Explorer) -> (text: String, aim: CGPoint?)? {
+    /// spot it points at. Nil once in the room. `from` works it out from
+    /// another spot than where you stand: where the move you're finishing ends.
+    static func leg(to goal: Int, onFloor f: Int, _ e: Explorer, from: CGPoint? = nil) -> (text: String, aim: CGPoint?)? {
         guard f != e.floorIndex || goal != e.currentRoom else { return nil }
-        guard let trip = trip(to: goal, onFloor: f, e) else { return ("No way there from here.", nil) }
+        guard let trip = trip(to: goal, onFloor: f, e, from: from) else { return ("No way there from here.", nil) }
         return (trip.next.prefix(1).uppercased() + trip.next.dropFirst() + ".", trip.aim)
     }
 
@@ -38,12 +39,12 @@ enum Directions {
     /// into ("kitchen, turn 90 degrees right, 5 steps"), or the stairs when the
     /// goal is on the other floor. `way` is `next` without the room's name.
     /// `aim` is the corner `next` points at, nil when there's nothing to turn toward.
-    static func trip(to goal: Int, onFloor f: Int, _ e: Explorer)
+    static func trip(to goal: Int, onFloor f: Int, _ e: Explorer, from: CGPoint? = nil)
         -> (feet: Double, next: String, way: String, firstDoorIsGoal: Bool, aim: CGPoint?)? {
         let plan = e.floor
         guard f != e.floorIndex else {
             let target = plan.rooms[goal].isStairs ? e.house.stairLanding ?? plan.target(ofRoom: goal) : plan.target(ofRoom: goal)
-            guard let w = way(to: target, goalRoom: goal, e) else { return nil }
+            guard let w = way(to: target, goalRoom: goal, e, from: from) else { return nil }
             return (w.feetToRoom ?? w.feet, w.text, w.phrase, w.endsIn == goal, w.aim)
         }
         // The other floor: to the stairs here, then from the stairs there.
@@ -51,11 +52,11 @@ enum Directions {
         guard let stairs = plan.stairsIndex, let landing = e.house.stairLanding,
               let down = there.path(from: landing, to: there.target(ofRoom: goal)) else { return nil }
         let rest = feet(along: down.points, toRoom: goal, on: there) ?? down.feet
-        if e.currentRoom == stairs {
+        if room(at: from, e) == stairs {
             let next = f > e.floorIndex ? "hold still on the stairs to climb" : "hold still on the stairs to go down"
             return (rest, next, next, false, nil)
         }
-        guard let up = way(to: landing, goalRoom: stairs, e) else { return nil }
+        guard let up = way(to: landing, goalRoom: stairs, e, from: from) else { return nil }
         return (up.feet + rest, up.text, up.phrase, false, up.aim)
     }
 
@@ -82,15 +83,15 @@ enum Directions {
     /// The way to `target` on this floor along the grid route, a corner at a time.
     /// Corners under 1.5 ft away are passed over when the next one is in plain
     /// view. Nil when there's no route.
-    static func way(to target: CGPoint, goalRoom: Int?, _ e: Explorer) -> Way? {
-        let p = e.position, plan = e.floor
+    static func way(to target: CGPoint, goalRoom: Int?, _ e: Explorer, from: CGPoint? = nil) -> Way? {
+        let p = from ?? e.position, plan = e.floor
         if p.distance(to: target) < 1.5, plan.isClear(p, target), goalRoom == nil || plan.roomIndex(at: p) == goalRoom {
             return Way(text: "right here", phrase: "right here", label: nil, aim: nil, feet: p.distance(to: target),
                        feetToRoom: 0, endsIn: nil)
         }
         guard let route = plan.path(from: p, to: target) else { return nil }
         let corner = bestMove(to: target, from: p, heading: e.heading, into: goalRoom, plan) ?? route.points[1]
-        let here = e.currentRoom ?? plan.roomIndex(at: p)
+        let here = room(at: from, e)
         // The room the move ends in. A spot in a doorway between rooms has none.
         let ends = plan.roomIndex(at: corner)
         let endsIn = ends == here ? nil : ends
@@ -103,16 +104,15 @@ enum Directions {
                    feetToRoom: goalRoom.flatMap { feet(along: route.points, toRoom: $0, on: plan) }, endsIn: endsIn)
     }
 
-    /// The next move to say: of every move that can be said exactly (a turn in
-    /// 45 degree steps, then half a step or 1 to 12 whole steps), the one that leaves the least
-    /// walking distance to `target`, among those whose walk is clear of walls.
-    /// A move into `room` counts as arriving. Ties go to the smaller turn. Nil
-    /// when no move gets at least half a foot closer.
+    /// The next move to say: a turn in 45 degree steps, then half a step or 1
+    /// to 12 whole steps, with a clear walk, that leaves little walking
+    /// distance to `target` (see `slack`). A move into `room` counts as
+    /// arriving. Nil when no move gets at least half a foot closer.
     static func bestMove(to target: CGPoint, from p: CGPoint, heading: Double, into room: Int? = nil,
                          _ plan: Floor) -> CGPoint? {
         let remaining = plan.walkingDistances(from: target)
         guard let now = remaining(p) else { return nil }
-        var best: (end: CGPoint, left: Double, turn: Int)?
+        var moves: [(end: CGPoint, left: Double, turn: Int, walk: Double)] = []
         for k in -3...4 {
             let dir = heading + Double(k) * .pi / 4
             for walk in [Explorer.stride / 2] + (1...12).map({ Double($0) * Explorer.stride }) {
@@ -122,12 +122,19 @@ enum Directions {
                 guard let reach = remaining(end) else { continue }
                 let left = room.map { settles(in: $0, from: p, to: end, plan) } == true ? 0 : reach
                 guard left < now - 0.5 else { continue }
-                if let b = best, left > b.left - 0.01, !(abs(left - b.left) <= 0.01 && abs(k) < abs(b.turn)) { continue }
-                best = (end, left, k)
+                moves.append((end, left, k, walk))
             }
         }
-        return best?.end
+        // Fewer, longer moves are easier to follow than a string of single
+        // steps, so a move that leaves at most a foot more to walk than the
+        // best one still counts; of those, the longest, then the smallest turn.
+        guard let least = moves.map(\.left).min() else { return nil }
+        return moves.filter { $0.left <= least + Self.slack }
+            .min { ($0.walk, -abs($0.turn), -$0.left) > ($1.walk, -abs($1.turn), -$1.left) }?.end
     }
+
+    /// How many feet more left to walk a longer move may leave than the best one.
+    static let slack = 1.0
 
     /// The move from `a` to `b` ends more than 1 ft inside `room`, which is how
     /// far in the walker has to be before it counts as having walked in.
@@ -140,6 +147,11 @@ enum Directions {
             inside = d * (1 - t)
         }
         return inside > 1.1
+    }
+
+    /// The room you're in, or the room at `spot` when working from there.
+    private static func room(at spot: CGPoint?, _ e: Explorer) -> Int? {
+        spot.flatMap { e.floor.roomIndex(at: $0) } ?? e.currentRoom ?? e.floor.roomIndex(at: e.position)
     }
 
     /// The name of a named door ("Front door") the stretch from `a` to `b` walks

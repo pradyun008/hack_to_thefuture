@@ -226,13 +226,20 @@ func parseMove(_ text: String) -> (turn: Double, feet: Double)? {
     return (turn, n * Explorer.stride)
 }
 
-/// Does what a spoken line says. Returns how far the walker actually got.
+/// Does what a spoken line says, with the step gesture for whole steps.
+/// Returns how far the walker actually got.
 @discardableResult
 func walk(_ e: Explorer, saying text: String) -> Double {
     guard let move = parseMove(text) else { return 0 }
     let start = e.position
     e.faceHead(e.heading + move.turn * .pi / 180)
-    for _ in 0..<Int((move.feet / 0.05).rounded()) { e.drag(by: CGVector(dx: 0, dy: -0.05)) }
+    if move.feet < Explorer.stride {
+        // Half a step: a short drag.
+        for _ in 0..<Int((move.feet / 0.05).rounded()) { e.drag(by: CGVector(dx: 0, dy: -0.05)) }
+    } else {
+        // Whole steps: the step gesture, one stride each.
+        for _ in 0..<Int((move.feet / Explorer.stride).rounded()) { e.takeStep(forward: true) }
+    }
     return start.distance(to: e.position)
 }
 
@@ -303,6 +310,81 @@ func snapBackIsReachable(_ name: String, _ house: House) {
     }
 }
 
+
+/// A person following only the guide: they do the move they were told in full,
+/// then the newest line they heard. If nothing new was said they tap to hear
+/// the direction again (a re-ask). Returns everything said and the re-asks.
+func followGuide(_ house: House, floor f: Int, from s: Int, to g: Int) -> (arrived: Bool, said: [String], reasks: Int) {
+    let plan = house.floors[f]
+    let speaker = Speaker()
+    let e = Explorer(house: house, haptics: Haptics(), audio: SpatialAudio(), speech: speaker, onRail: false)
+    e.faceHead(0)
+    e.teleport(to: plan.target(ofRoom: s), floor: f, heading: 0)
+    let guide = Guide(explorer: e, speech: speaker, haptics: Haptics(), audio: SpatialAudio())
+    e.onUpdate = { guide.update() }
+    speaker.said = []
+    guide.start(room: g, onFloor: f)
+    e.touchDown()
+    var reasks = 0
+    for _ in 0..<30 {
+        if e.currentRoom == g { break }
+        guard let line = speaker.said.last else { break }
+        let heard = speaker.said.count
+        let sentence = line.components(separatedBy: ". ").last { parseMove($0) != nil }
+        if let sentence { walk(e, saying: sentence) } else {
+            // "Right here": stand still a moment, as a person would.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        if e.currentRoom == g { break }
+        if speaker.said.count == heard {
+            reasks += 1
+            guide.repeatLeg()
+        }
+    }
+    return (e.currentRoom == g, speaker.said, reasks)
+}
+
+func guideCanBeFollowed(_ name: String, _ house: House) {
+    var reasks = 0, trips = 0
+    eachPair(house) { f, plan, s, g in
+        guard !plan.rooms[s].isStairs, !plan.rooms[g].isStairs else { return }
+        trips += 1
+        let r = followGuide(house, floor: f, from: s, to: g)
+        let trip = "\(name) floor \(f): \(plan.rooms[s].name) -> \(plan.rooms[g].name): \(r.said)"
+        check(r.arrived, "Following the guide didn't arrive: \(trip)")
+        var run = 1
+        for (a, b) in zip(r.said, r.said.dropFirst()) {
+            run = a == b ? run + 1 : 1
+            check(run <= 2, "The guide said the same line \(run) times in a row: \(trip)")
+        }
+        reasks += r.reasks
+    }
+    check(reasks * 50 <= trips, "\(name): following the guide needed \(reasks) re-asks in \(trips) trips")
+}
+
+
+/// Directions come as few, sizeable moves: following the guide takes 10 or
+/// more lines on at most 3% of trips, and a single step or half a step is at
+/// most a quarter of the moves said.
+func guideUsesFewMoves(_ name: String, _ house: House) {
+    var trips = 0, long = 0, moves = 0, tiny = 0
+    eachPair(house) { f, plan, s, g in
+        guard !plan.rooms[s].isStairs, !plan.rooms[g].isStairs else { return }
+        trips += 1
+        let said = followGuide(house, floor: f, from: s, to: g).said
+        if said.count >= 10 { long += 1 }
+        for line in said {
+            guard let sentence = line.components(separatedBy: ". ").last(where: { parseMove($0) != nil }),
+                  let move = parseMove(sentence) else { continue }
+            moves += 1
+            if move.feet <= Explorer.stride { tiny += 1 }
+        }
+    }
+    print("  \(name): \(long) of \(trips) trips take 10+ lines; \(tiny) of \(moves) moves are 1 step or less")
+    check(long * 33 <= trips, "\(name): \(long) of \(trips) guided trips take 10 or more lines")
+    check(tiny * 4 <= moves, "\(name): \(tiny) of \(moves) moves are a single step or half a step")
+}
+
 @main struct RouteRegression {
     static func main() throws {
         for name in ["house", "waterville"] {
@@ -320,6 +402,10 @@ func snapBackIsReachable(_ name: String, _ house: House) {
             print("PASS: \(name) front door and door directions can be walked as spoken")
             snapBackIsReachable(name, house)
             print("PASS: \(name) snap back is reachable")
+            guideCanBeFollowed(name, house)
+            print("PASS: \(name) the guide alone gets you there")
+            guideUsesFewMoves(name, house)
+            print("PASS: \(name) the guide uses few moves")
         }
         try guideSpeaksAtCorners()
         let waterville = try load("waterville")
