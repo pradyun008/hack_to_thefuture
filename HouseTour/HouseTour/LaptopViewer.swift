@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import Network
 
 /// A tiny web server on the phone so a laptop on the same Wi-Fi can watch the
@@ -22,6 +23,30 @@ final class LaptopViewer {
         var left = 0.0     // measured output level per ear, RMS 0 to 1
         var right = 0.0
         var speaking = false
+        var goal: Goal?
+        var trailEpoch = 0     // bumps when the trail is cleared; the page refetches it from the start
+        var trailCount = 0
+        var now = 0.0          // the phone's clock when this was served, so the page can time the goal
+    }
+
+    /// A room set from the laptop for the walker to find.
+    struct Goal: Encodable {
+        let name: String
+        let floor: Int
+        let room: Int
+        let started: Double    // phone clock, seconds since 1970
+        var ended: Double?     // set when the walker arrives
+        var steps = 0
+        var rooms: [String] = []   // rooms walked through, in order, starting where they began
+    }
+
+    /// One point of the walked route, kept on the phone so a page that reloads
+    /// or reconnects gets the whole route back, not just what it saw.
+    struct TrailPoint: Encodable {
+        let f: Int
+        let x: Double
+        let y: Double
+        var step = false       // a step tap landed here
     }
 
     /// One vibration or sound. The page skips ids it has already drawn.
@@ -39,6 +64,11 @@ final class LaptopViewer {
     private var snapshot = Snapshot()
     private var nextEvent = 0
     private var houseJSON = Data()   // guarded by `lock`, like `snapshot`
+    private var trail: [TrailPoint] = []   // guarded by `lock`
+    private var lastSeen = Date.distantPast   // last /state request, guarded by `lock`
+    /// The laptop asked for a goal (floor, room), or to clear it (nil). Called on main.
+    /// `fresh` is the "Next person" button: start them over at the front door.
+    var onGoal: ((Int, Int)?, Bool) -> Void = { _, _ in }
     /// Served at /transcript. Set before `start`.
     var transcript: Transcript?
 
@@ -90,6 +120,36 @@ final class LaptopViewer {
         }
     }
 
+    /// A page has asked for the state in the last few seconds.
+    var laptopConnected: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return Date().timeIntervalSince(lastSeen) < 3
+    }
+
+    /// Adds where the walker is to the route, skipping moves under 0.3 ft.
+    func walked(to p: CGPoint, floor: Int, step: Bool = false) {
+        lock.lock()
+        defer { lock.unlock() }
+        if !step, let last = trail.last, last.f == floor, hypot(last.x - p.x, last.y - p.y) < 0.3 { return }
+        trail.append(TrailPoint(f: floor, x: p.x, y: p.y, step: step))
+        // About three hours of walking. Past that, the oldest drops off and the
+        // page starts over.
+        if trail.count > 20_000 {
+            trail.removeFirst(trail.count - 20_000)
+            snapshot.trailEpoch += 1
+        }
+        snapshot.trailCount = trail.count
+    }
+
+    func clearTrail() {
+        lock.lock()
+        trail = []
+        snapshot.trailEpoch += 1
+        snapshot.trailCount = 0
+        lock.unlock()
+    }
+
     // MARK: HTTP
 
     private func serve(_ connection: NWConnection) {
@@ -120,8 +180,22 @@ final class LaptopViewer {
                 let json = self.houseJSON
                 self.lock.unlock()
                 (body, type) = (json, "application/json")
+            case "/trail":
+                // The route since point `from`, for this epoch.
+                self.lock.lock()
+                let from = max(0, min(query["from"].flatMap(Int.init) ?? 0, self.trail.count))
+                let part = Array(self.trail[from...])
+                self.lock.unlock()
+                (body, type) = ((try? JSONEncoder().encode(part)) ?? Data(), "application/json")
+            case "/goal":
+                let goal = query["floor"].flatMap(Int.init).flatMap { f in query["room"].flatMap(Int.init).map { (f, $0) } }
+                let fresh = query["fresh"] == "1"
+                DispatchQueue.main.async { self.onGoal(goal, fresh) }
+                (body, type) = (Data("{}".utf8), "application/json")
             case "/state":
                 self.lock.lock()
+                self.lastSeen = Date()
+                self.snapshot.now = Date().timeIntervalSince1970
                 let current = self.snapshot
                 self.lock.unlock()
                 (body, type) = ((try? JSONEncoder().encode(current)) ?? Data(), "application/json")
@@ -179,12 +253,21 @@ header,.split,footer{grid-column:1}
 #lines li{padding:7px 0;border-bottom:1px solid #f3f3f3}
 #lines .meta{font-size:11px;color:#a3a3a3}
 #lines .you .meta b{color:#c2410c}#lines .app .meta b{color:#2563eb}#lines .skipped{opacity:.55}#lines .event{opacity:.55;font-size:.9em}
-header{display:flex;justify-content:space-between;gap:16px;padding:22px 36px;font-size:12px;color:#8a8a8a}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px 16px;padding:16px 36px;font-size:12px;color:#8a8a8a;min-height:68px}
+#goal{display:flex;gap:10px;align-items:center;color:#111;font-size:14px}
+#goal select,#goal button{font:inherit;font-size:13px;border-radius:8px;border:1px solid #e3e3e3;background:#fff;color:#111;padding:7px 12px;cursor:pointer}
+#goal button.go{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:600}
+#goal button:disabled{opacity:.4;cursor:default}
+#goal .clock{font-variant-numeric:tabular-nums;color:#2563eb;font-weight:600}
+#goal [hidden]{display:none}
+#goalidle,#goalrun,#found{display:flex;gap:10px;align-items:center}
 #status{display:flex;gap:8px;align-items:center;color:#2563eb}
 #status::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
 #status.off{color:#8a8a8a}
 .split{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:20px;margin:0 36px;min-height:0}
-.stage{background:#fafafa;border-radius:12px;min-height:0}
+.stage{position:relative;background:#fafafa;border-radius:12px;min-height:0}
+#address{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#status{white-space:nowrap}
 .viz{display:grid;grid-template-rows:1fr 1fr;gap:20px;min-height:0}
 .card{position:relative;border-radius:12px;overflow:hidden;min-height:0}
 .card h2{position:absolute;top:14px;left:18px;margin:0;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.8)}
@@ -199,15 +282,25 @@ footer{padding:20px 36px 36px;max-width:900px;width:100%;margin:0 auto;text-alig
 #ticks i{width:22px;height:3px;border-radius:2px;background:#e6e6e6}
 #ticks i.done{background:#a9c2f5}#ticks i.now{background:#2563eb}
 #said{font-size:22px;line-height:1.45;color:#222;min-height:64px;margin:0;transition:opacity .8s}
-@media(max-width:900px){body{grid-template-columns:1fr;grid-template-rows:auto auto auto auto}
+@media(max-width:900px){header{flex-wrap:wrap}body{grid-template-columns:1fr;grid-template-rows:auto auto auto auto}
   #log{grid-column:1;grid-row:auto;border-left:0;border-top:1px solid #eee}#lines{max-height:50vh}}
 @media(max-width:800px){.split{grid-template-columns:1fr;grid-template-rows:minmax(320px,60vh) auto}.viz{grid-template-rows:200px 200px}}
 @media(max-width:700px){header,footer{padding-left:18px;padding-right:18px}.split{margin:0 18px}#said{font-size:18px}}
 @media(prefers-reduced-motion:reduce){#said{transition:none}}
 </style></head><body>
-<header><span id="address">Waiting for your iPhone…</span><span id="status" class="off">Connecting</span></header>
+<header><span id="address">Waiting for your iPhone…</span>
+<div id="goal">
+<span id="goalidle"><select id="goalpick" aria-label="Room for the walker to find"><option value="">Pick a room to find…</option></select>
+<button id="goalgo" class="go" disabled>Start</button></span>
+<span id="goalrun" hidden><span>Find the <b id="goalname"></b> · <span class="clock" id="goalclock">0:00</span> · <span id="goalsteps">0 steps</span></span>
+<button id="goalstop">Stop</button></span>
+<span id="found" hidden aria-live="polite"><span><b id="foundtitle"></b> · <span class="clock" id="foundstats"></span></span>
+<button id="again" class="go" title="Same room, starting over at the front door">Next person</button><button id="done">New goal</button></span>
+</div>
+<span id="status" class="off">Connecting</span></header>
 <main class="split">
-<div class="stage"><canvas id="map" role="img" aria-label="Live floor plan with your position. The room and floor are written below it."></canvas></div>
+<div class="stage"><canvas id="map" role="img" aria-label="Live floor plan with your position. The room and floor are written below it."></canvas>
+</div>
 <section class="viz" aria-label="What the phone is playing">
 <div class="card" id="sound"><h2>Sound · AirPods</h2><canvas id="soundviz" aria-hidden="true"></canvas><div class="now" id="soundnow">Quiet</div></div>
 <div class="card" id="haptic"><h2>Haptics · iPhone</h2><canvas id="hapticviz" aria-hidden="true"></canvas><div class="now" id="hapticnow">Still</div></div>
@@ -217,10 +310,18 @@ footer{padding:20px 36px 36px;max-width:900px;width:100%;margin:0 auto;text-alig
 <aside id="log"><h2>Transcript <a href="/transcript.txt" download>Download</a></h2><ol id="lines"></ol></aside>
 <script>
 const palette = { room: "#ffffff", wall: "#2b2b2b", window: "#bcd3f5", stairs: "#ededed", label: "#a3a3a3",
-                  route: "rgba(37,99,235,.28)", stop: "rgba(37,99,235,.55)", trail: "rgba(37,99,235,.5)", you: "#2563eb" };
+                  route: "rgba(37,99,235,.28)", stop: "rgba(37,99,235,.55)", trail: "#2563eb", you: "#2563eb",
+                  quietRoute: "rgba(0,0,0,.10)" };
 const cellColors = { "#": palette.wall, w: palette.window, s: palette.stairs, r: "#dcdcdc", v: "#dcdcdc" };
 const surfaces = { hardwood: "Hardwood", carpet: "Carpet", tile: "Tile", concrete: "Concrete", deck: "Deck" };
-let house, houseName, floors = [], trail = [], lastFloor = -1;
+let house, houseName, floors = [], trail = [], trailEpoch = -1, clockOffset = 0, goal = null;
+// Every request gives up after 2 s. Without this, one dropped connection can
+// leave a fetch hanging, and the page freezes mid-demo with no error.
+async function api(path) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 2000);
+  try { return await (await fetch(path, { cache: "no-store", signal: c.signal })).json(); }
+  finally { clearTimeout(t); }
+}
 const canvas = document.getElementById("map"), ctx = canvas.getContext("2d");
 const $ = id => document.getElementById(id);
 
@@ -237,7 +338,7 @@ function renderFloor(f) {
     if (!fill) continue;
     g.fillStyle = fill; g.fillRect(col * px, r * px, px, px);
   }
-  g.fillStyle = palette.label; g.font = "500 22px -apple-system, system-ui, sans-serif";
+  g.fillStyle = "#8a8a8a"; g.font = "500 30px -apple-system, system-ui, sans-serif";
   g.textAlign = "center"; g.textBaseline = "middle";
   const ft = px / house.cellSize;
   for (const room of f.roomList) {
@@ -260,18 +361,40 @@ function draw(s) {
   // The fixed route the avatar is locked to. It's house.tour, the same polyline
   // the app rails on, so this is the route itself and not a drawing of it. Shown
   // from page load, before anyone moves, so a tester can see where the path goes.
-  const steps = house.tour.filter(p => p.floor === s.floor);
-  ctx.strokeStyle = palette.route; ctx.lineWidth = 2 * u; ctx.setLineDash([6 * u, 6 * u]);
+  // In free explore the route isn't being followed, so it steps back to a
+  // faint grey and the walked trail is the only blue line.
+  const steps = house.tour.filter(p => p.floor === s.floor), followed = s.onRail || s.touring;
+  ctx.strokeStyle = followed ? palette.route : palette.quietRoute; ctx.lineWidth = 2 * u; ctx.setLineDash([6 * u, 6 * u]);
   ctx.beginPath(); steps.forEach((p, i) => ctx[i ? "lineTo" : "moveTo"](...at(p.x, p.y))); ctx.stroke();
-  ctx.setLineDash([]); ctx.fillStyle = palette.stop;
+  ctx.setLineDash([]); ctx.fillStyle = followed ? palette.stop : palette.quietRoute;
   for (const p of steps) if (p.say) { ctx.beginPath(); ctx.arc(...at(p.x, p.y), 3 * u, 0, Math.PI * 2); ctx.fill(); }
 
   if (house.frontDoor.floor === s.floor) {
     const [dx, dy] = at(house.frontDoor.x, house.frontDoor.y);
     ctx.fillStyle = palette.you; ctx.fillRect(dx - 10 * u, dy - 2 * u, 20 * u, 4 * u);
   }
-  ctx.strokeStyle = palette.trail; ctx.lineWidth = 3 * u;
-  ctx.beginPath(); trail.forEach((p, i) => ctx[i ? "lineTo" : "moveTo"](...at(p.x, p.y))); ctx.stroke();
+  // The goal room, tinted, so watchers know where the walker is headed.
+  if (goal && goal.floor === s.floor) {
+    const r = house.floors[goal.floor].roomList[goal.room];
+    if (r) {
+      const [x, y, w, h] = r.bounds, [gx, gy] = at(x, y);
+      ctx.fillStyle = goal.ended ? "rgba(37,99,235,.16)" : "rgba(37,99,235,.08)";
+      ctx.fillRect(gx, gy, w * ft, h * ft);
+    }
+  }
+
+  // The route walked on this floor, kept by the phone, with a dot for every
+  // step tap so watchers can count what the walker felt.
+  ctx.strokeStyle = palette.trail; ctx.lineWidth = 3.5 * u; ctx.beginPath();
+  let drawing = false;
+  for (const p of trail) {
+    if (p.f !== s.floor) { drawing = false; continue; }
+    ctx[drawing ? "lineTo" : "moveTo"](...at(p.x, p.y)); drawing = true;
+  }
+  ctx.stroke();
+  // Step dots: white-ringed so they read as beads on the line, not a thicker line.
+  ctx.fillStyle = palette.you; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5 * u;
+  for (const p of trail) if (p.step && p.f === s.floor) { ctx.beginPath(); ctx.arc(...at(p.x, p.y), 4.5 * u, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
 
   // The avatar: a dot with a soft cone on the side it faces. Heading 0 is up the plan.
   const [cx, cy] = at(s.x, s.y), facing = s.heading - Math.PI / 2;
@@ -319,17 +442,19 @@ function present(s) {
 
 async function poll() {
   try {
-    const s = await (await fetch("/state", { cache: "no-store" })).json();
+    const s = await api("/state");
     if (s.house !== houseName) await loadHouse(s.house);
-    if (s.floor !== lastFloor) { trail = []; lastFloor = s.floor; }
-    const last = trail[trail.length - 1];
-    if (!last || Math.hypot(last.x - s.x, last.y - s.y) > 0.3) trail.push({ x: s.x, y: s.y });
-    if (trail.length > 600) trail.shift();
+    if (s.trailEpoch !== trailEpoch) { trail = []; trailEpoch = s.trailEpoch; }
+    if (s.trailCount > trail.length) trail.push(...await api(`/trail?from=${trail.length}`));
+    else if (s.trailCount < trail.length) trail = [];
+    clockOffset = s.now - Date.now() / 1000;
+    goal = s.goal || null;
     present(s);
+    presentGoal();
     draw(s);
     ingest(s);
   } catch (e) {
-    setText($("status"), "Disconnected. Is the app open?");
+    setText($("status"), "Can't reach the phone. Keep House Tour open, on the same Wi-Fi or its hotspot.");
     $("status").className = "off";
   }
   setTimeout(poll, 100);
@@ -337,19 +462,59 @@ async function poll() {
 
 // The phone can switch houses; `name` is the one /state says is loaded.
 async function loadHouse(name) {
-  house = await (await fetch("/house.json", { cache: "no-store" })).json();
+  house = await api("/house.json");
   floors = house.floors.map(renderFloor);
   houseName = name;
-  trail = [];
-  lastFloor = -1;
+  // Rooms worth finding: not closets or stairs.
+  const pick = $("goalpick");
+  pick.replaceChildren(new Option("Pick a room to find…", ""));
+  house.floors.forEach((f, fi) => f.roomList.forEach((r, ri) => {
+    if (r.kind === "closet" || r.kind === "stairs") return;
+    pick.add(new Option(house.floors.length > 1 ? `${r.name} · ${f.name}` : r.name, `${fi},${ri}`));
+  }));
+  $("goalgo").disabled = true;
 }
+
+// The goal: picked and started here, timed and counted on the phone.
+function clock(seconds) {
+  const t = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+}
+function elapsed(g) { return (g.ended ?? Date.now() / 1000 + clockOffset) - g.started; }
+function stepWord(n) { return n === 1 ? "1 step" : `${n} steps`; }
+function presentGoal() {
+  const running = !!goal && !goal.ended, found = !!goal && !!goal.ended;
+  $("goalidle").hidden = running || found;
+  $("goalrun").hidden = !running;
+  if (running) {
+    setText($("goalname"), goal.name);
+    setText($("goalsteps"), stepWord(goal.steps));
+  }
+  $("found").hidden = !found;
+  if (found) {
+    setText($("foundtitle"), `Found the ${goal.name}`);
+    setText($("foundstats"), `${clock(elapsed(goal))} · ${stepWord(goal.steps)}`);
+  }
+}
+function tickClock() {
+  if (goal && !goal.ended) setText($("goalclock"), clock(elapsed(goal)));
+  setTimeout(tickClock, 250);
+}
+$("goalpick").addEventListener("change", e => { $("goalgo").disabled = !e.target.value; });
+$("goalgo").addEventListener("click", () => {
+  const [f, r] = $("goalpick").value.split(",");
+  if (f !== undefined && r !== undefined) api(`/goal?floor=${f}&room=${r}`).catch(() => {});
+});
+$("goalstop").addEventListener("click", () => api("/goal?clear=1").catch(() => {}));
+$("done").addEventListener("click", () => api("/goal?clear=1").catch(() => {}));
+$("again").addEventListener("click", () => goal && api(`/goal?floor=${goal.floor}&room=${goal.room}&fresh=1`).catch(() => {}));
 
 // The transcript only grows, so fetch what's after the last line shown.
 let lastLine = -1;
 const whoLabel = { you: "You", app: "App", skipped: "Skipped, app was talking", event: "Event" };
 async function pollTranscript() {
   try {
-    const entries = await (await fetch(`/transcript?after=${lastLine}`, { cache: "no-store" })).json();
+    const entries = await api(`/transcript?after=${lastLine}`);
     const list = $("lines"), atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     for (const e of entries) {
       const li = document.createElement("li"), meta = document.createElement("div"), text = document.createElement("div");
@@ -462,5 +627,6 @@ function frame(t) {
 requestAnimationFrame(frame);
 poll();
 pollTranscript();
+tickClock();
 </script></body></html>
 """#

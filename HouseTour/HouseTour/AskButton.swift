@@ -5,6 +5,9 @@ import UIKit
 /// of the screen, the easiest place to find without looking, and well away
 /// from the touch surface's walking.
 struct AskButton: View {
+    /// A deep indigo, fixed in both light and dark mode: white text on it is
+    /// about 7:1, where the system indigo in dark mode is closer to 4:1.
+    static let fill = Color(red: 0x43 / 255, green: 0x38 / 255, blue: 0xCA / 255)
     let listening: Bool
     let onPress: () -> Void
     let onRelease: () -> Void
@@ -14,7 +17,7 @@ struct AskButton: View {
             .font(.body.weight(.semibold))
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 140)
-            .background(listening ? Color.red : Color.indigo, in: RoundedRectangle(cornerRadius: 14))
+            .background(listening ? Color.red : Self.fill, in: RoundedRectangle(cornerRadius: 14))
             .accessibilityHidden(true)
             .overlay(PressSurface(onPress: onPress, onRelease: onRelease))
     }

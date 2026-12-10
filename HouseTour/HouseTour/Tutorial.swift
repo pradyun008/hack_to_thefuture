@@ -1,7 +1,7 @@
 import Foundation
 
-/// Plays each pattern with its name, so the vocabulary is learned in about a
-/// minute instead of guessed at. Only teaches channels that are switched on.
+/// Plays each pattern right after the sentence that names it, so the
+/// vocabulary is learned in about a minute instead of guessed at. Only teaches channels that are switched on.
 /// Main actor: Speaker and Haptics aren't thread-safe.
 @MainActor
 struct Tutorial {
@@ -10,33 +10,36 @@ struct Tutorial {
     let speech: Speaker
 
     func run() async {
+        // Written to be heard, the way a person would explain it beside you:
+        // one idea per line, short sentences, and the vibration right after
+        // the sentence that names it. Order follows a first walk: move, feel
+        // steps, hit a wall, find a door, then the extras.
+        let flick = Setting.flickSteps.isOn
         var lessons: [(String, () async -> Void)] = [
-            ("Wear AirPods Pro and allow Motion access. Turn your head left or right to face that direction. Press and hold anywhere, then push up to walk forward and down to walk backward. The further you push, the faster you go, and lifting stops you. Sideways does nothing. On the fixed path, up follows the route. A short high pitched beep warns when you are within one foot of a virtual wall. You start inside the front door, facing in.", {}),
-            ("Wall. A hard knock, repeating while you push.", { haptics.wall() }),
-            ("Window. A glassy double tap.", { haptics.window() }),
-            ("A railing, where the floor drops away.", { haptics.railing() }),
-            ("Door. Two light taps, then its name.", { haptics.doorway() }),
-            ("Opening between rooms. One soft tap.", { haptics.opening() }),
-            ("The front door.", { haptics.frontDoor(); audio.chime() }),
+            ("Here's how it works. Put in your AirPods. Turn your head to look around the house.", {}),
+            (flick
+                ? "To take a step, press anywhere on the screen and flick up. Flick down to step back. Bring your finger back to the middle before your next step."
+                : "To walk, press anywhere on the screen and slide your finger up. Slide further to go faster. Slide down to back up. Let go to stop.", {}),
+            ("You're starting just inside the front door.", {}),
         ]
-        if Setting.textures.isOn {
-            lessons += [
-                ("Every few steps you feel the floor. Carpet. A smooth swell.", { await repeatStep(.carpet) }),
-                ("Concrete. A flat scrape.", { await repeatStep(.concrete) }),
-                ("Tile. Two spaced pulses.", { await repeatStep(.tile) }),
-                ("Hardwood. Three light ticks.", { await repeatStep(.hardwood) }),
-                ("Deck. Long, then short.", { await repeatStep(.deck) }),
-            ]
+        if Setting.stepTaps.isOn {
+            lessons.append(("Every step is one tap. It feels like this.", { await repeatTap() }))
+            lessons.append(("So if you count four taps, you've walked four steps.", {}))
         }
-        if Setting.wallHum.isOn {
-            lessons.append(("Near a wall. A hum that grows as you get closer.", { await ramp() }))
+        lessons.append(("If something's in your way, like a wall or a window, you'll feel a knock and a buzz.", { haptics.wall() }))
+        lessons.append(("You'll also hear this beep when you're about a foot from a wall.", { audio.wallWarning() }))
+        lessons += [
+            ("When you walk through a doorway, you'll hear where it goes.", {}),
+            ("The front door also rings, like this.", { audio.chime() }),
+        ]
+        if Setting.speakAhead.isOn {
+            lessons.append(("When you stop, you'll hear what's in front of you, and how many steps away it is.", {}))
         }
         lessons += [
-            ("Something built in, like a fireplace.", { haptics.fixture() }),
-            ("Stairs. Hold still on them, finger down, to change floors.", { haptics.stairs(up: true) }),
-            ("With headphones, this chime comes from the front door's direction. The find front door button plays it.", { audio.chime() }),
-            ("You walk a set path through the house, so you can't get lost. Push up to go along it, down to go back. You start off the path, free to walk anywhere. Triple tap to step onto it, and triple tap again to step off and feel a room yourself.", {}),
-            ("Single tap says your room, and on the tour, the way to the next stop. Hold the bottom of the screen and ask where you are for the room, nearest wall, and nearest door. Settings can switch off any sound or vibration.", {}),
+            ("To go up or down the stairs, walk onto them, then hold still with your finger down.", {}),
+            ("There's also a set path through the house, so you can't get lost. Triple tap to get on it. Then sliding up follows the path. Triple tap again to get off and walk around on your own.", {}),
+            ("Tap once to hear what room you're in. To ask a question, like where am I, hold the bottom of the screen, ask, then let go.", {}),
+            ("You can turn any sound or vibration off in Settings. That's everything.", {}),
         ]
         for (line, demo) in lessons {
             guard !Task.isCancelled else { return }
@@ -47,19 +50,10 @@ struct Tutorial {
         }
     }
 
-    private func repeatStep(_ floor: FloorType) async {
-        for _ in 0..<3 where !Task.isCancelled {
-            haptics.texture(floor)
-            try? await Task.sleep(nanoseconds: 600_000_000)
+    private func repeatTap() async {
+        for _ in 0..<4 where !Task.isCancelled {
+            haptics.step()
+            try? await Task.sleep(nanoseconds: 800_000_000)
         }
-    }
-
-    private func ramp() async {
-        for i in 0...15 {
-            guard !Task.isCancelled else { return }  // stopTutorial already silenced the hum
-            haptics.proximity(0.12 + 0.55 * Float(i) / 15)
-            try? await Task.sleep(nanoseconds: 100_000_000)
-        }
-        haptics.proximity(0)
     }
 }

@@ -5,14 +5,12 @@ import CoreGraphics
 // Floor and Rail on macOS without an iPhone or AirPods.
 final class Haptics {
     func blocked(_ kind: CellKind) {}
-    func proximity(_ value: Float) {}
     func frontDoor() {}
     func stairs(up: Bool) {}
     func opening() {}
-    func doorway() {}
     func fixture() {}
     func path(on: Bool) {}
-    func texture(_ type: FloorType) {}
+    func step() {}
 }
 final class SpatialAudio {
     var warnings = 0
@@ -30,7 +28,7 @@ final class Speaker {
     func say(_ message: String, interrupt: Bool = false, dedupe: Double = 0) {}
 }
 enum Setting {
-    case wind, speakObstacles, speakRooms, speakDoors, textures, wallHum, beacon
+    case wind, speakObstacles, speakRooms, speakDoors, beacon, stepTaps, speakAhead
     var isOn: Bool { false }
 }
 

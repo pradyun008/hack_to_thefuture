@@ -33,6 +33,9 @@ final class Explorer: ObservableObject {
     var onUpdate: (() -> Void)?
     /// Things that happen silently, like bumping a wall, for the transcript.
     var onEvent: ((String) -> Void)?
+    /// Every step taken, tapped or not, for the laptop viewer's trail and the
+    /// goal's step count.
+    var onStep: (() -> Void)?
     /// Asked before a room's name is spoken on entry. The tour says no for the
     /// room it's about to narrate, so the name isn't said twice.
     var shouldAnnounceRoom: ((Int?) -> Bool)?
@@ -44,6 +47,9 @@ final class Explorer: ObservableObject {
     private var lastLabel: Int?      // room under the avatar
     private var pending: (room: Int?, since: Date, origin: CGPoint)?
     private var strideDistance = 0.0
+    private var touchDistance = 0.0     // feet walked since the finger landed
+    private var stepping = false        // inside takeStep, which taps once itself
+    private var aheadWork: DispatchWorkItem?
     private var atDoors = Set<Int>()  // doors already announced on this arrival
     private var lastCrossed: [String: Date] = [:]  // when each room was entered or door reached
     private var contact: [CellKind?] = [nil, nil]   // what each axis (x, y) last bumped
@@ -58,7 +64,6 @@ final class Explorer: ObservableObject {
     private var wallWarningArmed = true
 
     static let stride = 2.5          // ft per virtual footstep
-    static let warningZone = 1.5     // ft from a wall where the hum starts
     static let doorReach = 1.0       // ft from a door's opening that counts as "at the door"
     static let doorRearm = 2.0       // ft away before the same door is announced again
     static let repeatQuiet = 8.0     // s before a room or door you keep crossing is named again
@@ -107,6 +112,11 @@ final class Explorer: ObservableObject {
     /// that run while touching.
     func touchDown() {
         touching = true
+        // Each push counts its own steps from zero, so "push for 4 steps" means
+        // four taps from here, not three plus whatever the last push left over.
+        strideDistance = 0
+        touchDistance = 0
+        aheadWork?.cancel()
         updateBeacon()
         audio.setWind(Setting.wind.isOn && currentRoom == nil)
         stairsHold = nil
@@ -120,6 +130,25 @@ final class Explorer: ObservableObject {
         let normalized = atan2(sin(radians), cos(radians))
         headHeading = normalized
         heading = normalized
+    }
+
+    /// One flick of the finger: exactly one stride forward or back, felt as one
+    /// step tap when it lands. A wall stops it short; the knock says so, and
+    /// a step that went almost nowhere doesn't tap.
+    func takeStep(forward: Bool) {
+        guard touching else { return }
+        let start = position
+        stepping = true
+        // In pieces, so the rail's corners and a wall partway along are handled
+        // the same as when walking.
+        let pieces = 10
+        for _ in 0..<pieces {
+            let feet = Self.stride / Double(pieces)
+            drag(by: CGVector(dx: 0, dy: forward ? -feet : feet))
+        }
+        stepping = false
+        strideDistance = 0
+        if position.distance(to: start) >= Self.stride * 0.4 { footstep() }
     }
 
     /// Horizontal drags are ignored. Vertical drags walk forward/backward.
@@ -172,13 +201,11 @@ final class Explorer: ObservableObject {
     /// avatar walks freely and walls stop it as usual, for feeling out a room;
     /// back on, it returns to the nearest point of the route on this floor.
     /// The confirmations cut off whatever else is playing: a mode change nobody
-    /// hears leaves every direction after it making no sense. Each way has its
-    /// own buzz too, so it's felt even if the words are missed.
+    /// hears leaves every direction after it making no sense.
     func toggleRail() {
         guard let rail else { return }
         if onRail {
             onRail = false
-            haptics.path(on: false)
             speech.say("Off the path. Triple tap to come back.", interrupt: true)
             return
         }
@@ -190,7 +217,6 @@ final class Explorer: ObservableObject {
         railRun = run
         railPos = rail.project(position, run: run, near: railPos)
         teleport(to: rail.point(run: run, at: railPos), floor: floorIndex, heading: railHeading(rail))
-        haptics.path(on: true)
         speech.say("Back on the path. " + roomLabel + ".", interrupt: true)
     }
 
@@ -214,10 +240,14 @@ final class Explorer: ObservableObject {
         }
         position = p
         audio.moveListener(to: p)
-        strideDistance += d
-        if strideDistance >= Self.stride {
-            strideDistance = 0
-            footstep()
+        // Taps count strides completed, matching "4 steps" in directions.
+        touchDistance += d
+        if !stepping {
+            strideDistance += d
+            if strideDistance >= Self.stride - 0.001 {  // float sums land just short
+                strideDistance -= Self.stride
+                footstep()
+            }
         }
         updateProximity(p)
         checkDoors(p)
@@ -234,9 +264,9 @@ final class Explorer: ObservableObject {
         touching = false
         pending = nil
         stairsHold = nil
+        scheduleAhead()
         timer?.invalidate()
         timer = nil
-        haptics.proximity(0)
         updateBeacon()
         audio.setWind(false)
         onUpdate?()
@@ -253,14 +283,18 @@ final class Explorer: ObservableObject {
     /// how close you are to a wall, and the nearest door. Nothing else: this
     /// gets asked in the middle of walking, so every extra clause is time the
     /// user is stuck waiting.
-    /// "First floor, Kitchen. Wall on your left. Opening to Dining area, turn 90 degrees right, 2 steps."
+    /// "First floor, Kitchen, tile floor. Wall on your left. Opening to Dining area, turn 90 degrees right, 2 steps."
     func whereAmI() {
         let p = position
         guard let room = currentRoom else {
             speech.request("\(floor.name), outside the house.")
             return
         }
-        var parts = ["\(floor.name), \(floor.rooms[room].name)", wallHint(p, in: floor.rooms[room].rect)]
+        // The floor rides along here, asked for, instead of as a vibration on
+        // every room entry: "First floor, Kitchen, tile floor."
+        let r = floor.rooms[room]
+        let surface = r.floor == .unknown ? "" : ", \(r.floor.rawValue) floor"
+        var parts = ["\(floor.name), \(r.name)\(surface)", wallHint(p, in: r.rect)]
         if let i = nearbyDoors(p).first {
             let spot = floor.nearestPoint(onDoor: i, from: p)
             parts.append("\(doorName(floor.doors[i], from: currentRoom)), \(place(from: p, to: spot, heading: heading))")
@@ -491,7 +525,6 @@ final class Explorer: ObservableObject {
         wallWarningArmed = true
         let goingUp = floorIndex == 0
         floorIndex = goingUp ? 1 : 0
-        if viaStairs { haptics.stairs(up: goingUp) }
         if onRail, let rail, let run = rail.run(onFloor: floorIndex) {
             // The route's two stretches meet on the stairs, so rejoin the new
             // one at whichever of its ends is the staircase.
@@ -681,14 +714,7 @@ final class Explorer: ObservableObject {
         // Closet doors can sit side by side; only the nearest one speaks.
         guard let arrived else { return }
         let door = floor.doors[arrived.index]
-        if door.isFront {
-            haptics.frontDoor()
-            audio.chime()
-        } else if door.kind == "opening" {
-            haptics.opening()
-        } else {
-            haptics.doorway()
-        }
+        if door.isFront { audio.chime() }
         if !crossedRecently("door \(arrived.index)"), Setting.speakDoors.isOn, !speech.isNarrating {
             speech.say(doorName(door, from: lastLabel ?? currentRoom))
             lastDoorSpeech = Date()
@@ -700,7 +726,6 @@ final class Explorer: ObservableObject {
         guard name != currentFixture else { return }
         currentFixture = name
         if let name {
-            haptics.fixture()
             if Setting.speakObstacles.isOn, !speech.isNarrating { speech.say(name + ".", dedupe: 3) }
         }
     }
@@ -730,8 +755,56 @@ final class Explorer: ObservableObject {
     }
 
     private func footstep() {
-        guard Setting.textures.isOn, let room = lastLabel else { return }
-        haptics.texture(floor.rooms[room].floor)
+        onStep?()
+        guard Setting.stepTaps.isOn else { return }
+        haptics.step()
+    }
+
+    /// After walking, once the finger has been up a moment, say what's
+    /// straight ahead and how far. The wait means quick repeated flicks don't
+    /// pile up sentences; only the stop you rest on is described. A new touch
+    /// cancels it.
+    private func scheduleAhead() {
+        aheadWork?.cancel()
+        guard touchDistance >= 1.0, Setting.speakAhead.isOn else { return }
+        let floorAtLift = floorIndex
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.touching, self.floorIndex == floorAtLift, !self.speech.isNarrating,
+                  let text = self.whatsAhead() else { return }
+            self.speech.say(text)
+        }
+        aheadWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: work)
+    }
+
+    /// What's straight out from the way you face, in steps: the wall, window,
+    /// or railing you'd walk into, or the door or room you'd walk out to first.
+    /// "Wall ahead, 3 steps." "Door to Kitchen ahead, 2 steps." "Wall right ahead."
+    /// Nil when nothing is within 60 ft.
+    func whatsAhead() -> String? {
+        let dx = sin(heading), dy = -cos(heading)
+        let here = lastLabel
+        var d = 0.25
+        while d <= 60 {
+            let q = CGPoint(x: position.x + dx * d, y: position.y + dy * d)
+            if let kind = floor.obstacle(at: q) { return aheadPhrase(blockedName(kind), feet: d) }
+            let room = floor.roomIndex(at: q)
+            if room != here {
+                // A gap between rooms is usually a recorded door or opening.
+                let door = floor.doors.indices
+                    .filter { floor.distance(toDoor: $0, from: q) <= Self.doorReach }
+                    .min { floor.distance(toDoor: $0, from: q) < floor.distance(toDoor: $1, from: q) }
+                if let door { return aheadPhrase(doorName(floor.doors[door], from: here), feet: d) }
+                // Open plan: rooms that meet with nothing recorded between them.
+                if let room { return aheadPhrase(floor.rooms[room].name, feet: d) }
+            }
+            d += 0.25
+        }
+        return nil
+    }
+
+    private func aheadPhrase(_ thing: String, feet: Double) -> String {
+        feet < Self.stride / 2 ? "\(thing) right ahead." : "\(thing) ahead, \(steps(feet))."
     }
 
     /// One short warning on entry; leave by 1.25 ft before rearming.
@@ -747,11 +820,6 @@ final class Explorer: ObservableObject {
 
     private func updateProximity(_ p: CGPoint) {
         checkWallWarning(p)
-        guard touching, Setting.wallHum.isOn,
-              let d = floor.distanceToBlocking(from: p, within: Self.warningZone) else {
-            return haptics.proximity(0)
-        }
-        haptics.proximity(Float(0.12 + 0.55 * (1 - d / Self.warningZone)))
     }
 
     /// The beacon plays while touching, if it's switched on.
