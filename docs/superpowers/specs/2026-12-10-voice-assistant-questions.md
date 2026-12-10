@@ -59,7 +59,7 @@ island), switches, ceiling height, whether a door is open.
 | Stop / pause | "stop", "hold on", "cancel" | Guide goes quiet, destination kept |
 | Resume | "keep going", "continue", "let's go" | Trip picks up from where you are |
 | Take me back | "take me back", "go back to where I was" | Guides to the room the trip started in |
-| Which way | "which way is the kitchen?" | One answer, straight line plus how to start walking: "Kitchen is ahead on your left, about 20 feet. To walk there: turn 90 degrees right, 3 steps." |
+| Where is / which way | "where's the kitchen?", "which way is the kitchen?" | One answer: straight-line direction, rough walking distance, then how to start: "Kitchen is ahead on your left, around 8 steps. To walk there: turn 90 degrees right, 3 steps." On another floor, the floor instead of a direction: "Laundry room is downstairs. Stairs are 6 steps ahead." |
 | How far | "how far is the kitchen?" | One answer: walking distance in steps |
 | Nearest door | "where's the nearest door?", "how do I get out?" | One answer: nearest door, turn and steps |
 
@@ -135,5 +135,9 @@ All answered by the app with fixed sentences; the model only labels.
 | Features | "is there a fireplace?", "which room has the island?" | "The fireplace is in the Family room." | Fireplace and kitchen island only |
 | Room type | "is that a bathroom?" | "Half bath: a bathroom." | Yes |
 
+**Distance wording:** wherever a direction gets a distance, it's rough walking
+steps: "around 8 steps". Not feet, and not the floor unless it's another floor.
+
 ## Next
-Route / about the house.
+Route / about the house (route between rooms, distance between rooms, doors
+outside, getting between floors). "Where is X" moved to Route / about me.
