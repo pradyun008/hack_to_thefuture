@@ -16,5 +16,5 @@ swiftc -parse-as-library -sdk "$tour_sdk" -module-cache-path "$tour_build_dir/mo
 swiftc -parse-as-library -sdk "$tour_sdk" -module-cache-path "$tour_build_dir/modules" \
   HouseTour/HouseTour/House.swift HouseTour/HouseTour/Rail.swift HouseTour/HouseTour/Pathfinder.swift \
   HouseTour/HouseTour/Explorer.swift HouseTour/HouseTour/Directions.swift tests/RouteRegression.swift \
-  -o "$tour_build_dir/routes"
+  -O -o "$tour_build_dir/routes"
 "$tour_build_dir/routes"

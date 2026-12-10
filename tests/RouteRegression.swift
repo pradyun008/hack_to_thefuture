@@ -33,6 +33,16 @@ enum Setting {
     var isOn: Bool { false }
 }
 
+/// Like precondition, but says what failed in optimised builds too.
+func check(_ ok: @autoclosure () -> Bool, _ message: @autoclosure () -> String) {
+    if !ok() { fail(message()) }
+}
+
+func fail(_ message: String) -> Never {
+    print("FAIL: " + message)
+    exit(1)
+}
+
 func load(_ name: String) throws -> House {
     try House(data: Data(contentsOf: URL(fileURLWithPath: "HouseTour/HouseTour/\(name).json")))
 }
@@ -50,14 +60,14 @@ func pathsStayClear(_ name: String, _ house: House) {
     eachPair(house) { f, plan, s, g in
         let a = plan.target(ofRoom: s), b = plan.target(ofRoom: g)
         let where_ = "\(name) floor \(f): \(plan.rooms[s].name) -> \(plan.rooms[g].name)"
-        guard let path = plan.path(from: a, to: b) else { preconditionFailure("No path: " + where_) }
-        precondition(path.points.first == a && path.points.last == b, "Path doesn't start and end exactly: " + where_)
+        guard let path = plan.path(from: a, to: b) else { fail("No path: " + where_) }
+        check(path.points.first == a && path.points.last == b, "Path doesn't start and end exactly: " + where_)
         var sum = 0.0
         for (p, q) in zip(path.points, path.points.dropFirst()) {
-            precondition(plan.isClear(p, q), "Path crosses a wall at (\(p.x), \(p.y)) -> (\(q.x), \(q.y)): " + where_)
+            check(plan.isClear(p, q), "Path crosses a wall at (\(p.x), \(p.y)) -> (\(q.x), \(q.y)): " + where_)
             sum += p.distance(to: q)
         }
-        precondition(abs(sum - path.feet) < 0.01, "Path length is wrong: " + where_)
+        check(abs(sum - path.feet) < 0.01, "Path length is wrong: " + where_)
     }
 }
 
@@ -65,7 +75,7 @@ func targetsAreInTheirRoom(_ name: String, _ house: House) {
     for (f, plan) in house.floors.enumerated() {
         for (i, room) in plan.rooms.enumerated() {
             let t = plan.target(ofRoom: i)
-            precondition(plan.obstacle(at: t) == nil && plan.roomIndex(at: t) == i,
+            check(plan.obstacle(at: t) == nil && plan.roomIndex(at: t) == i,
                          "\(name) floor \(f): target of \(room.name) isn't open floor in it")
         }
     }
@@ -79,7 +89,7 @@ func startsNextToWalls(_ name: String, _ house: House) {
                          CGPoint(x: r.midX, y: r.minY + 0.3), CGPoint(x: r.midX, y: r.maxY - 0.3)]
             for p in spots where plan.obstacle(at: p) == nil && plan.roomIndex(at: p) == i {
                 let found = plan.rooms.indices.contains { g in g != i && plan.path(from: p, to: plan.target(ofRoom: g)) != nil }
-                precondition(found, "\(name) floor \(f): no path from (\(p.x), \(p.y)) by a wall of \(room.name)")
+                check(found, "\(name) floor \(f): no path from (\(p.x), \(p.y)) by a wall of \(room.name)")
             }
         }
     }
@@ -94,13 +104,80 @@ func walkingDistanceAgrees(_ name: String, _ house: House) {
             for g in plan.rooms.indices where g != s && checked < 20 {
                 let b = plan.target(ofRoom: g)
                 guard let path = plan.path(from: a, to: b), let d = field(b) else {
-                    preconditionFailure("\(name) floor \(f): walking distance missing \(plan.rooms[s].name) -> \(plan.rooms[g].name)")
+                    fail("\(name) floor \(f): walking distance missing \(plan.rooms[s].name) -> \(plan.rooms[g].name)")
                 }
                 // An 8-way grid overstates a straight line by up to 8%.
-                precondition(abs(d - path.feet) <= 1.0 + 0.08 * path.feet && d >= a.distance(to: b) - 0.5,
+                check(abs(d - path.feet) <= 1.0 + 0.08 * path.feet && d >= a.distance(to: b) - 0.5,
                              "\(name) floor \(f): walking distance \(d) vs path \(path.feet), \(plan.rooms[s].name) -> \(plan.rooms[g].name)")
                 checked += 1
             }
+        }
+    }
+}
+
+
+/// A walker that does exactly what each direction says: turns the spoken amount,
+/// walks the spoken steps (half a step is half a stride), then asks again. Told "right here" (no aim), it steps
+/// forward once. Returns the directions it was given, with where each was said
+/// and what it aimed at.
+@discardableResult
+func follow(_ e: Explorer, to goal: Int, onFloor f: Int, limit: Int = 20,
+            each: (Explorer) -> Void = { _ in }) -> [(text: String, from: CGPoint, aim: CGPoint?)] {
+    var given: [(text: String, from: CGPoint, aim: CGPoint?)] = []
+    e.touchDown()
+    for _ in 0..<limit {
+        guard e.floorIndex != f || e.currentRoom != goal, let leg = Directions.leg(to: goal, onFloor: f, e) else { break }
+        let from = e.position
+        given.append((leg.text, from, leg.aim))
+        var steps = 1
+        if let aim = leg.aim {
+            let angle = turnAngle(from: from, to: aim, heading: e.heading)
+            let turn = (abs(angle) / 45).rounded() * 45 * (angle < 0 ? -1 : 1)
+            e.faceHead(e.heading + turn * .pi / 180)
+            steps = max(1, Int((from.distance(to: aim) / Explorer.stride).rounded()))
+        }
+        let feet = leg.text.contains("half a step") ? Explorer.stride / 2 : Double(steps) * Explorer.stride
+        for _ in 0..<Int((feet / 0.05).rounded()) {
+            e.drag(by: CGVector(dx: 0, dy: -0.05))
+            each(e)
+        }
+    }
+    return given
+}
+
+func walker(_ house: House, at p: CGPoint, floor f: Int) -> Explorer {
+    let e = Explorer(house: house, haptics: Haptics(), audio: SpatialAudio(), speech: Speaker(), onRail: false)
+    e.faceHead(0)
+    e.teleport(to: p, floor: f, heading: 0)
+    return e
+}
+
+func walkerArrives(_ name: String, _ house: House) {
+    eachPair(house) { f, plan, s, g in
+        guard !plan.rooms[s].isStairs, !plan.rooms[g].isStairs else { return }
+        let e = walker(house, at: plan.target(ofRoom: s), floor: f)
+        let given = follow(e, to: g, onFloor: f)
+        let where_ = "\(name) floor \(f): \(plan.rooms[s].name) -> \(plan.rooms[g].name)"
+        for leg in given {
+            if let aim = leg.aim {
+                check(plan.isClear(leg.from, aim), "Direction \"\(leg.text)\" aims through a wall: " + where_)
+            }
+        }
+        check(e.currentRoom == g, "Walker didn't arrive (\(given.map(\.text))): " + where_)
+    }
+}
+
+func otherFloorLeadsToStairs(_ name: String, _ house: House) {
+    guard house.floors.count == 2 else { return }
+    let upstairs = house.floors[1].rooms.firstIndex { !$0.isStairs }!
+    let plan = house.floors[0]
+    for (s, room) in plan.rooms.enumerated() where !room.isStairs {
+        let e = walker(house, at: plan.target(ofRoom: s), floor: 0)
+        guard let trip = Directions.trip(to: upstairs, onFloor: 1, e) else {
+            fail("\(name): no way upstairs from \(room.name)")
+        }
+        if let aim = trip.aim {
+            check(plan.isClear(e.position, aim), "\(name): the way upstairs from \(room.name) aims through a wall")
         }
     }
 }
@@ -114,10 +191,13 @@ func walkingDistanceAgrees(_ name: String, _ house: House) {
             startsNextToWalls(name, house)
             walkingDistanceAgrees(name, house)
             print("PASS: \(name) grid paths")
+            walkerArrives(name, house)
+            otherFloorLeadsToStairs(name, house)
+            print("PASS: \(name) walker arrives everywhere")
         }
         let waterville = try load("waterville")
         let foyer = waterville.floors[0].rooms.firstIndex { $0.name == "Foyer" }!
         let t = waterville.floors[0].target(ofRoom: foyer)
-        precondition(waterville.floors[0].roomIndex(at: t) == foyer, "Waterville foyer target isn't in the foyer")
+        check(waterville.floors[0].roomIndex(at: t) == foyer, "Waterville foyer target isn't in the foyer")
     }
 }
