@@ -119,6 +119,7 @@ final class Guide {
             // with every inch, so there's nothing to turn toward.
             guard let self, let aim, ticksLeft > 0, !explorer.onRail,
                   explorer.position.distance(to: aim) >= 1.5 else { self?.stopTicks(); return }
+            guard !speech.isSpeaking else { return }
             let off = turnAngle(from: explorer.position, to: aim, heading: heading)
             guard abs(off) > Self.facingDegrees else { return }
             ticksLeft -= 1

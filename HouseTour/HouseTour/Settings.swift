@@ -42,8 +42,8 @@ enum Setting: String, CaseIterable, Identifiable {
 
     var defaultValue: Bool {
         switch self {
-        case .stepTaps, .speakAhead, .turnTicks, .speakRooms, .speakDoors, .laptopViewer: true
-        case .flickSteps, .beacon, .wind, .speakObstacles, .showMap: false
+        case .stepTaps, .turnTicks, .speakRooms, .speakDoors, .laptopViewer: true
+        case .flickSteps, .speakAhead, .beacon, .wind, .speakObstacles, .showMap: false
         }
     }
 
