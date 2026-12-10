@@ -122,5 +122,18 @@ All "which way" answers are egocentric. Two kinds of direction:
 | One side | "what's on my left?", "what's behind me?" | "On your left: window, 3 steps, then wall." |
 | Where everything is | "where's everything from here?", "which way are the bedrooms?" | Straight line only: "Bedrooms are upstairs. Living room ahead, Garage behind you, Kitchen on your left." |
 
+## Landmark / about the house (agreed)
+All answered by the app with fixed sentences; the model only labels.
+
+| Action | Example phrasings | Answer | Data |
+|---|---|---|---|
+| Describe a room | "tell me about the kitchen", "what's this room like?" | "Kitchen, first floor, 12 by 14 feet, tile floor, 2 windows, 3 ways out: Dining area, Foyer, Hall. Has a kitchen island." In that order. | Yes |
+| Tell me more | "tell me more about the kitchen" | The tour's note, if there is one | Some rooms |
+| Room size | "how big is the bedroom?" | "Kitchen is 12 by 14 feet." | Yes |
+| Floor surface | "is it carpeted?" | "Tile." | O'Donnell only; Waterville: "not known" |
+| Windows | "how many windows in the bedroom?" | "Bedroom 2 has 2 windows." | In the grid, needs reading |
+| Features | "is there a fireplace?", "which room has the island?" | "The fireplace is in the Family room." | Fireplace and kitchen island only |
+| Room type | "is that a bathroom?" | "Half bath: a bathroom." | Yes |
+
 ## Next
-Landmark / about the house.
+Route / about the house.
