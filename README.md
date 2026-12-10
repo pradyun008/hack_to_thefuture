@@ -45,7 +45,7 @@ tap puts you back on at the nearest point.
 
 - Drag one finger: walk. The avatar moves by how far the finger moves, not to
   where it is. Lifting and touching again never moves you. Walls stop you, and
-  keep knocking while you push into them.
+  knock once on contact, then stay quiet until you move away and hit them again.
 - Wear motion-capable AirPods Pro, select them as the iPhone audio output, and
   allow Motion access when prompted. Turn your head left/right to turn the
   avatar. Horizontal drags never move or rotate it.

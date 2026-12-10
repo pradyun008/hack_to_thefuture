@@ -52,7 +52,7 @@ final class Haptics {
     /// One step taken: a single firm, dull tap, the same in every room, so
     /// counting taps counts steps ("4 steps" is four of these). Dull (low
     /// sharpness) and with no rumble, so it can't pass for the wall.
-    func step() { play([tap(0, 0.8, 0.3)]) }
+    func step() { play([tap(0, 0.5, 0.3)]) }
 
     /// "wall()" to "Wall knock": the caller's name, as the viewer shows it.
     private static func label(_ caller: String) -> String {

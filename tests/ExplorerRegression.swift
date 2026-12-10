@@ -4,13 +4,15 @@ import CoreGraphics
 // Hardware adapters are replaced; these tests exercise the real Explorer,
 // Floor and Rail on macOS without an iPhone or AirPods.
 final class Haptics {
-    func blocked(_ kind: CellKind) {}
+    private(set) var knocks = 0
+    private(set) var steps = 0
+    func blocked(_ kind: CellKind) { knocks += 1 }
     func frontDoor() {}
     func stairs(up: Bool) {}
     func opening() {}
     func fixture() {}
     func path(on: Bool) {}
-    func step() {}
+    func step() { steps += 1 }
 }
 final class SpatialAudio {
     var warnings = 0
@@ -29,7 +31,7 @@ final class Speaker {
 }
 enum Setting {
     case wind, speakObstacles, speakRooms, speakDoors, beacon, stepTaps, speakAhead
-    var isOn: Bool { false }
+    var isOn: Bool { self == .stepTaps }
 }
 
 @main struct Regression {
@@ -38,7 +40,8 @@ enum Setting {
             let path = "HouseTour/HouseTour/\(name).json"
             let house = try House(data: Data(contentsOf: URL(fileURLWithPath: path)))
             let audio = SpatialAudio()
-            let explorer = Explorer(house: house, haptics: Haptics(), audio: audio, speech: Speaker())
+            let railCues = Haptics()
+            let explorer = Explorer(house: house, haptics: railCues, audio: audio, speech: Speaker())
             let roaming = Explorer(house: house, haptics: Haptics(), audio: audio, speech: Speaker(), onRail: false)
             precondition(!roaming.onRail && roaming.position == explorer.position,
                          "Free roam did not start off the path at the front door")
@@ -46,6 +49,13 @@ enum Setting {
             precondition(roaming.onRail, "Triple tap could not join the path from free roam")
             let start = explorer.position
             explorer.touchDown()
+            explorer.takeStep(forward: false)
+            explorer.takeStep(forward: false)
+            precondition(railCues.knocks == 1 && railCues.steps == 0)
+            explorer.takeStep(forward: true)
+            explorer.takeStep(forward: false)
+            explorer.takeStep(forward: false)
+            precondition(railCues.knocks == 2, "Rail end did not rearm after moving away")
             explorer.drag(by: CGVector(dx: 50, dy: 0))
             precondition(explorer.position == start, "Horizontal drag moved avatar")
             explorer.faceHead(0)
@@ -120,16 +130,26 @@ enum Setting {
                          "roomList": [], "doors": [], "fixtures": []]]
         ])
         let audio = SpatialAudio()
-        let explorer = Explorer(house: try House(data: data), haptics: Haptics(),
+        let cues = Haptics()
+        let explorer = Explorer(house: try House(data: data), haptics: cues,
                                 audio: audio, speech: Speaker())
         explorer.touchDown()
         explorer.drag(by: CGVector(dx: 0, dy: -20))
+        precondition(cues.knocks == 1 && cues.steps == 0, "Collision must take priority over a step")
+        for _ in 0..<20 { explorer.takeStep(forward: true) }
+        explorer.touchUp()
+        Thread.sleep(forTimeInterval: 0.7)
+        explorer.touchDown()
+        explorer.takeStep(forward: true)
+        precondition(cues.knocks == 1 && cues.steps == 0, "Stationary contact repeated after holding or lifting")
         precondition(audio.warnings == 1, "Fast drag skipped the warning zone")
         precondition(explorer.position.y >= 1, "Fast drag crossed the wall")
         explorer.drag(by: CGVector(dx: 0, dy: -1))
         precondition(audio.warnings == 1, "Pushing into wall repeated warning")
         explorer.drag(by: CGVector(dx: 0, dy: 3))
         explorer.drag(by: CGVector(dx: 0, dy: -3))
+        explorer.drag(by: CGVector(dx: 0, dy: -0.25))
+        precondition(cues.knocks == 2 && cues.steps >= 1, "Retreat must produce a step and rearm contact")
         precondition(audio.warnings == 2, "Walking away and reentering did not rearm")
         explorer.touchUp()
         explorer.teleport(to: CGPoint(x: 5, y: 5), floor: 0, heading: .pi / 2)

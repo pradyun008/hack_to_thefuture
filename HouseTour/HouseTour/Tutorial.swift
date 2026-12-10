@@ -23,10 +23,10 @@ struct Tutorial {
             ("You're starting just inside the front door.", {}),
         ]
         if Setting.stepTaps.isOn {
-            lessons.append(("Every step is one tap. It feels like this.", { await repeatTap() }))
+            lessons.append(("Each step feels like a soft tap. It feels like this.", { await repeatTap() }))
             lessons.append(("So if you count four taps, you've walked four steps.", {}))
         }
-        lessons.append(("If something's in your way, like a wall or a window, you'll feel a knock and a buzz.", { haptics.wall() }))
+        lessons.append(("If something's in your way, like a wall or a window, you'll feel one knock and a buzz. You've stopped. Move away to feel it again.", { haptics.wall() }))
         lessons.append(("You'll also hear this beep when you're about a foot from a wall.", { audio.wallWarning() }))
         lessons += [
             ("When you walk through a doorway, you'll hear where it goes.", {}),

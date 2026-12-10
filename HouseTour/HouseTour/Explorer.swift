@@ -52,9 +52,10 @@ final class Explorer: ObservableObject {
     private var aheadWork: DispatchWorkItem?
     private var atDoors = Set<Int>()  // doors already announced on this arrival
     private var lastCrossed: [String: Date] = [:]  // when each room was entered or door reached
-    private var contact: [CellKind?] = [nil, nil]   // what each axis (x, y) last bumped
-    private var lastHit = [Date.distantPast, Date.distantPast]
-    private var lastKnock = Date.distantPast
+    // Signed face normal for each blocked axis, retained across pauses and lifts.
+    private var contactDirections = [0.0, 0.0]
+    private var atRailEnd = false
+    private var knockedDuringFlick = false
     private var currentFixture: String?
     private var stairsHold: (since: Date, origin: CGPoint)?
     private var stairsArmed = true
@@ -67,7 +68,6 @@ final class Explorer: ObservableObject {
     static let doorReach = 1.0       // ft from a door's opening that counts as "at the door"
     static let doorRearm = 2.0       // ft away before the same door is announced again
     static let repeatQuiet = 8.0     // s before a room or door you keep crossing is named again
-    static let knockRepeat = 0.3     // s between knocks while pushing into a wall
 
     /// `onRail` false starts in free roam, off the route, at the same spot.
     init(house: House, haptics: Haptics, audio: SpatialAudio, speech: Speaker, onRail startOnRail: Bool = true) {
@@ -138,6 +138,7 @@ final class Explorer: ObservableObject {
     func takeStep(forward: Bool) {
         guard touching else { return }
         let start = position
+        knockedDuringFlick = false
         stepping = true
         // In pieces, so the rail's corners and a wall partway along are handled
         // the same as when walking.
@@ -148,7 +149,7 @@ final class Explorer: ObservableObject {
         }
         stepping = false
         strideDistance = 0
-        if position.distance(to: start) >= Self.stride * 0.4 { footstep() }
+        if position.distance(to: start) >= Self.stride * 0.4 { footstep(muted: knockedDuringFlick) }
     }
 
     /// Horizontal drags are ignored. Vertical drags walk forward/backward.
@@ -161,8 +162,8 @@ final class Explorer: ObservableObject {
         }
         let step = CGVector(dx: -delta.dy * sin(heading), dy: delta.dy * cos(heading))
         let move = floor.slide(from: position, by: step)
-        bump(x: move.hitX, y: move.hitY, pushing: step, at: move.end)
-        walk(to: move.end)
+        let knocked = bump(x: move.hitX, y: move.hitY, pushing: step, at: move.end)
+        walk(to: move.end, muteStep: knocked)
     }
 
     /// On the rail the avatar has one degree of freedom, so the finger's move is
@@ -175,12 +176,13 @@ final class Explorer: ObservableObject {
         guard abs(ds) > 0.0001 else { return }
         let next = max(0, min(railPos + ds, rail.length(of: railRun)))
         guard next != railPos else {
-            if Date().timeIntervalSince(lastKnock) >= Self.knockRepeat {
-                haptics.blocked(.wall)
-                lastKnock = Date()
+            if !atRailEnd {
+                knock(.wall)
+                atRailEnd = true
             }
             return
         }
+        atRailEnd = false
         // Walk the corners in between. Going straight from one arc length to
         // another cuts the corner, and a cut corner can cross a wall even
         // though every segment of the route is clear.
@@ -205,6 +207,7 @@ final class Explorer: ObservableObject {
     func toggleRail() {
         guard let rail else { return }
         if onRail {
+            atRailEnd = false
             onRail = false
             speech.say("Off the path. Triple tap to come back.", interrupt: true)
             return
@@ -228,7 +231,7 @@ final class Explorer: ObservableObject {
 
     /// Moves the avatar along a straight, already-clear line and fires whatever it
     /// passes.
-    private func walk(to p: CGPoint) {
+    private func walk(to p: CGPoint, muteStep: Bool = false) {
         let prev = position
         let d = prev.distance(to: p)
         guard d > 0.001 else { return }
@@ -246,7 +249,7 @@ final class Explorer: ObservableObject {
             strideDistance += d
             if strideDistance >= Self.stride - 0.001 {  // float sums land just short
                 strideDistance -= Self.stride
-                footstep()
+                footstep(muted: muteStep)
             }
         }
         updateProximity(p)
@@ -542,7 +545,8 @@ final class Explorer: ObservableObject {
         stairsHold = nil
         pending = nil
         currentFixture = nil
-        contact = [nil, nil]
+        contactDirections = [0, 0]
+        atRailEnd = false
         let p = position
         checkWallWarning(p)
         atDoors = doorsInReach(p)
@@ -590,7 +594,8 @@ final class Explorer: ObservableObject {
         strideDistance = 0
         atDoors = doorsInReach(landed)
         currentFixture = floor.fixture(at: landed)?.name
-        contact = [nil, nil]
+        contactDirections = [0, 0]
+        atRailEnd = false
         stairsHold = nil
         stairsArmed = false
         updateBeacon()
@@ -598,39 +603,36 @@ final class Explorer: ObservableObject {
 
     // MARK: Event detection
 
-    /// The first knock of a contact says what you hit (and its name, if that's
-    /// switched on). Pushing on keeps knocking about three times a second so
-    /// you can tell you're still against it; the name isn't repeated. An axis
-    /// counts as a new contact once the avatar is 0.5 ft clear of walls or
-    /// hasn't touched one for 0.6 s. Grazing a wall while sliding along it at a
-    /// shallow angle doesn't repeat.
-    private func bump(x: CellKind?, y: CellKind?, pushing delta: CGVector, at p: CGPoint) {
-        let now = Date()
-        let clear = floor.distanceToBlocking(from: p, within: 0.5) == nil
-        let push = [abs(delta.dx), abs(delta.dy)]
-        let total = hypot(delta.dx, delta.dy)
-        var fresh: CellKind?, pressing: CellKind?
+    private func knock(_ kind: CellKind) {
+        if stepping { knockedDuringFlick = true }
+        haptics.blocked(kind)
+    }
+
+    /// Remember each contacted face while sliding or standing still. Re-arm
+    /// when a short probe toward that face reaches open floor again.
+    private func bump(x: CellKind?, y: CellKind?, pushing delta: CGVector, at p: CGPoint) -> Bool {
+        var fresh: CellKind?
         for (axis, hit) in [x, y].enumerated() {
-            if clear || now.timeIntervalSince(lastHit[axis]) > 0.6 { contact[axis] = nil }
-            guard let hit else { continue }
-            lastHit[axis] = now
-            if contact[axis] != hit, fresh == nil { fresh = hit }
-            contact[axis] = hit
-            // At least half the push goes into the wall, not along it.
-            if push[axis] >= total * 0.5, pressing == nil { pressing = hit }
-        }
-        if let fresh {
-            haptics.blocked(fresh)
-            lastKnock = now
-            onEvent?("Bumped " + blockedName(fresh).lowercased())
-            // Not over tour narration, and never queued behind it: by then it's stale.
-            if fresh != .wall, Setting.speakObstacles.isOn, !speech.isNarrating {
-                speech.say(blockedName(fresh) + ".", dedupe: 4)
+            let push = axis == 0 ? delta.dx : delta.dy
+            let sign = push < 0 ? -1.0 : 1.0
+            if let hit {
+                if contactDirections[axis] != sign { fresh = fresh ?? hit }
+                contactDirections[axis] = sign
+            } else if contactDirections[axis] != 0 {
+                // Floor.slide tests collision in increments of at most 0.1 ft.
+                let offset = contactDirections[axis] * 0.11
+                let probe = CGPoint(x: p.x + (axis == 0 ? offset : 0),
+                                    y: p.y + (axis == 1 ? offset : 0))
+                if floor.obstacle(at: probe) == nil { contactDirections[axis] = 0 }
             }
-        } else if let pressing, now.timeIntervalSince(lastKnock) >= Self.knockRepeat {
-            haptics.blocked(pressing)
-            lastKnock = now
         }
+        guard let fresh else { return false }
+        knock(fresh)
+        onEvent?("Bumped " + blockedName(fresh).lowercased())
+        if fresh != .wall, Setting.speakObstacles.isOn, !speech.isNarrating {
+            speech.say(blockedName(fresh) + ".", dedupe: 4)
+        }
+        return true
     }
 
     /// Sample the complete movement segment for warnings and room entries.
@@ -754,9 +756,9 @@ final class Explorer: ObservableObject {
         }
     }
 
-    private func footstep() {
+    private func footstep(muted: Bool = false) {
         onStep?()
-        guard Setting.stepTaps.isOn else { return }
+        guard !muted, Setting.stepTaps.isOn else { return }
         haptics.step()
     }
 

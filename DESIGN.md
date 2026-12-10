@@ -79,7 +79,7 @@ everything-on overwhelming.
 
 | Event | Pattern | When |
 |---|---|---|
-| Wall | One hard, crisp knock. The only full-strength, full-sharpness single hit | On contact, then again every 0.3 s while you keep dragging into it. Sliding along a wall at a shallow angle doesn't repeat. The name (for non-walls) is said once per contact: a new contact needs 0.5 ft clear or 0.6 s without pushing. A corner is a new contact |
+| Wall | One sharp knock followed by a short rumble | Once per contact. Holding, sliding along the same wall, or lifting and touching again does not repeat the knock. Moving away rearms it. |
 | Window | Glassy double ping | Same as a wall |
 | Porch screen | Light knock with a short fizz | Same as a wall |
 | Railing or open drop | Dull heavy thud | Same as a wall |
