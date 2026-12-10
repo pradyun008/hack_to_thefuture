@@ -67,6 +67,8 @@ enum Directions {
         let text: String
         /// `text` without the room's name.
         let phrase: String
+        /// The room's (or named door's) name `text` starts with, if any.
+        let label: String?
         /// The corner the stretch ends at. Nil for "right here".
         let aim: CGPoint?
         /// The whole route.
@@ -83,7 +85,7 @@ enum Directions {
     static func way(to target: CGPoint, goalRoom: Int?, _ e: Explorer) -> Way? {
         let p = e.position, plan = e.floor
         if p.distance(to: target) < 1.5, plan.isClear(p, target), goalRoom == nil || plan.roomIndex(at: p) == goalRoom {
-            return Way(text: "right here", phrase: "right here", aim: nil, feet: p.distance(to: target),
+            return Way(text: "right here", phrase: "right here", label: nil, aim: nil, feet: p.distance(to: target),
                        feetToRoom: 0, endsIn: nil)
         }
         guard let route = plan.path(from: p, to: target) else { return nil }
@@ -97,7 +99,7 @@ enum Directions {
             : d >= 1.5 ? place(from: p, to: corner, heading: e.heading)
             : turnPhrase(from: p, to: corner, heading: e.heading) + ", 1 step"
         let name = endsIn.map { room in doorName(into: room, from: here, between: p, corner, plan) ?? plan.rooms[room].name }
-        return Way(text: name.map { "\($0), \(phrase)" } ?? phrase, phrase: phrase, aim: corner, feet: route.feet,
+        return Way(text: name.map { "\($0), \(phrase)" } ?? phrase, phrase: phrase, label: name, aim: corner, feet: route.feet,
                    feetToRoom: goalRoom.flatMap { feet(along: route.points, toRoom: $0, on: plan) }, endsIn: endsIn)
     }
 
@@ -175,12 +177,12 @@ enum Directions {
     }
 
     /// "kitchen, turn 90 degrees right, 5 steps": the room door `i` leads into, and
-    /// where its nearest point is.
+    /// the first move of the walk to it.
     private static func doorLeg(_ i: Int, from here: Int, _ e: Explorer) -> String {
         let door = e.floor.doors[i]
         let other = door.a == here ? door.b : door.a
         let name = door.name ?? (other >= 0 ? e.floor.rooms[other].name : "Outside")
-        return "\(name), " + place(from: e.position, to: e.floor.nearestPoint(onDoor: i, from: e.position), heading: e.heading)
+        return "\(name), " + e.gridPlace(to: door.point)
     }
 
     /// Every room on this floor, as on the map: rows from the top, each read

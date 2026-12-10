@@ -206,6 +206,74 @@ func guideSpeaksAtCorners() throws {
     print("PASS: guide speaks at corners")
 }
 
+
+/// The first move in a spoken line: degrees to turn (+ right) and feet to walk.
+/// Nil for "right here" or when the line has no move.
+func parseMove(_ text: String) -> (turn: Double, feet: Double)? {
+    let t = text.lowercased()
+    var turn: Double
+    if t.contains("straight ahead") {
+        turn = 0
+    } else if let r = t.range(of: #"turn (\d+) degrees( (left|right))?"#, options: .regularExpression) {
+        let words = t[r].split(separator: " ")
+        turn = Double(words[1])! * (words.count > 3 && words[3] == "left" ? -1 : 1)
+    } else {
+        return nil
+    }
+    if t.contains("half a step") { return (turn, Explorer.stride / 2) }
+    guard let r = t.range(of: #"(\d+) steps?"#, options: .regularExpression),
+          let n = Double(t[r].split(separator: " ")[0]) else { return nil }
+    return (turn, n * Explorer.stride)
+}
+
+/// Does what a spoken line says. Returns how far the walker actually got.
+@discardableResult
+func walk(_ e: Explorer, saying text: String) -> Double {
+    guard let move = parseMove(text) else { return 0 }
+    let start = e.position
+    e.faceHead(e.heading + move.turn * .pi / 180)
+    for _ in 0..<Int((move.feet / 0.05).rounded()) { e.drag(by: CGVector(dx: 0, dy: -0.05)) }
+    return start.distance(to: e.position)
+}
+
+func frontDoorReachable(_ name: String, _ house: House) {
+    for (f, plan) in house.floors.enumerated() {
+        for (s, room) in plan.rooms.enumerated() where !room.isStairs {
+            let speaker = Speaker()
+            let e = Explorer(house: house, haptics: Haptics(), audio: SpatialAudio(), speech: speaker, onRail: false)
+            e.faceHead(0)
+            e.teleport(to: plan.target(ofRoom: s), floor: f, heading: 0)
+            e.touchDown()
+            var heard: [String] = []
+            for _ in 0..<20 {
+                if f == house.frontDoor.floor, e.position.distance(to: house.frontDoor.point) < 1.5 { break }
+                if f != house.frontDoor.floor, e.isOnStairs { break }
+                e.wayToFrontDoor()
+                guard let line = speaker.said.last else { break }
+                heard.append(line)
+                if walk(e, saying: line) == 0 { break }
+            }
+            let done = f == house.frontDoor.floor ? e.position.distance(to: house.frontDoor.point) < 1.5 : e.isOnStairs
+            check(done, "\(name) floor \(f): following the way to the front door from \(room.name) didn't get there: \(heard)")
+        }
+    }
+}
+
+func doorPhrasesWalkable(_ name: String, _ house: House) {
+    for (f, plan) in house.floors.enumerated() {
+        for (s, room) in plan.rooms.enumerated() {
+            for (i, d) in plan.doors.enumerated() where d.a == s || d.b == s {
+                let e = walker(house, at: plan.target(ofRoom: s), floor: f)
+                e.touchDown()
+                let line = e.doorPhrase(i)
+                guard let move = parseMove(line) else { continue }
+                let got = walk(e, saying: line)
+                check(got >= move.feet - 0.3, "\(name) floor \(f): \"\(line)\" from \(room.name) walks into a wall after \(got) of \(move.feet) ft")
+            }
+        }
+    }
+}
+
 @main struct RouteRegression {
     static func main() throws {
         for name in ["house", "waterville"] {
@@ -218,6 +286,9 @@ func guideSpeaksAtCorners() throws {
             walkerArrives(name, house)
             otherFloorLeadsToStairs(name, house)
             print("PASS: \(name) walker arrives everywhere")
+            frontDoorReachable(name, house)
+            doorPhrasesWalkable(name, house)
+            print("PASS: \(name) front door and door directions can be walked as spoken")
         }
         try guideSpeaksAtCorners()
         let waterville = try load("waterville")

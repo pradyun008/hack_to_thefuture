@@ -296,8 +296,7 @@ final class Explorer: ObservableObject {
         let surface = r.floor == .unknown ? "" : ", \(r.floor.rawValue) floor"
         var parts = ["\(floor.name), \(r.name)\(surface)", wallHint(p, in: r.rect)]
         if let i = nearbyDoors(p).first {
-            let spot = floor.nearestPoint(onDoor: i, from: p)
-            parts.append("\(doorName(floor.doors[i], from: currentRoom)), \(place(from: p, to: spot, heading: heading))")
+            parts.append(doorPhrase(i))
         }
         speech.request(parts.joined(separator: ". ") + ".")
     }
@@ -322,11 +321,21 @@ final class Explorer: ObservableObject {
             return
         }
         // Four is plenty to hold in your head; the rest are farther anyway.
-        let list = exits.prefix(4).map {
-            "\(doorName(floor.doors[$0], from: room)), \(place(from: p, to: floor.nearestPoint(onDoor: $0, from: p), heading: heading))"
-        }
+        let list = exits.prefix(4).map(doorPhrase)
         let count = exits.count == 1 ? "1 way out" : "\(exits.count) ways out"
         speech.request("\(name), \(count). " + list.joined(separator: ". ") + ".")
+    }
+
+    /// "Opening to Dining area, turn 90 degrees right, 2 steps": door `i`, and
+    /// the way to it from where you stand.
+    func doorPhrase(_ i: Int) -> String {
+        "\(doorName(floor.doors[i], from: currentRoom)), \(gridPlace(to: floor.doors[i].point))"
+    }
+
+    /// "turn 90 degrees right, 3 steps": the first move of the walk to
+    /// `target`, around walls. A straight line when there's no walk there.
+    func gridPlace(to target: CGPoint) -> String {
+        Directions.way(to: target, goalRoom: nil, self)?.phrase ?? place(from: position, to: target, heading: heading)
     }
 
     /// Asked aloud: the way to the front door, by way of the stairs when it's
@@ -345,7 +354,7 @@ final class Explorer: ObservableObject {
             return "Front door. " + route(to: front.point, room: nil)
         }
         let door = floor.doors[i]
-        return "Front door. " + route(to: floor.nearestPoint(onDoor: i, from: position), room: door.a >= 0 ? door.a : door.b)
+        return "Front door. " + route(to: front.point, room: door.a >= 0 ? door.a : door.b)
     }
 
     /// The way to this floor's stairs, or how to use them when already on them.
@@ -356,13 +365,10 @@ final class Explorer: ObservableObject {
         return route(to: house.stairLanding ?? CGPoint(x: r.midX, y: r.midY), room: s, name: "Stairs")
     }
 
-    /// How to get to `target` in room `room` on this floor: through the first
-    /// door on the way when it's in another room, otherwise straight there.
-    /// `name` is the goal's name when the caller hasn't just said it. When it
-    /// has, a door straight into the goal is only "Door": "Door, turn 90
-    /// degrees left, 3 steps." A door to somewhere else starts with "Through"
-    /// so its room isn't heard as the goal: "Through the door to Hall,
-    /// straight ahead, 4 steps."
+    /// How to get to `target` in room `room` on this floor: the first move of
+    /// the walk there, around walls. `name` is the goal's name when the caller
+    /// hasn't just said it. A move into another room starts with "Through" so
+    /// its room isn't heard as the goal: "Through Hall, straight ahead, 4 steps."
     /// `arrivesOnEntry` says walking into `room` already counts as getting
     /// there, so the steps stop at its doorway rather than at `target`.
     func route(to target: CGPoint, room: Int?, tourStep: Int? = nil, name: String? = nil,
@@ -373,14 +379,16 @@ final class Explorer: ObservableObject {
         if onRail, let rail, rail.runs[railRun].floor == floorIndex {
             return railRoute(rail, to: target, room: room, tourStep: tourStep, arrivesOnEntry: arrivesOnEntry)
         }
-        if let here = currentRoom ?? lastLabel, let goal = room, let i = floor.firstDoor(from: here, to: goal) {
-            let spot = floor.nearestPoint(onDoor: i, from: p)
-            let door = floor.doors[i]
-            let intoGoal = name == nil && door.name == nil && (door.a == goal || door.b == goal)
-            let other = doorName(door, from: here)
-            let label = intoGoal ? (door.kind == "opening" ? "Opening" : "Door")
-                : name == nil ? "Through the " + other.prefix(1).lowercased() + other.dropFirst() : other
-            return "\(label), \(place(from: p, to: spot, heading: heading))."
+        // The first move of the walk there, around walls. It names the room it
+        // walks into: the goal ("Kitchen, ..."), or a room on the way, which
+        // starts with "Through" so it isn't heard as the goal.
+        if let w = Directions.way(to: target, goalRoom: nil, self) {
+            var parts = name.map { [$0] } ?? []
+            if let label = w.label, w.endsIn != room || name == nil {
+                parts.append(w.endsIn == room ? label : (name == nil ? "Through " : "through ") + label)
+            }
+            let text = (parts + [w.phrase]).joined(separator: ", ")
+            return text.prefix(1).uppercased() + text.dropFirst() + "."
         }
         let there = place(from: p, to: target, heading: heading)
         if let name { return "\(name), \(there)." }
